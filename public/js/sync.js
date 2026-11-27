@@ -427,7 +427,7 @@
         const sel = c.querySelector('select');
         if (sel) {
           const o = sel.options[sel.selectedIndex],
-            k = ['ok', 'warn', 'bad'].find((x) => sel.classList.contains(x)) || '';
+            k = ['ok', 'go', 'warn', 'bad'].find((x) => sel.classList.contains(x)) || '';
           return o ? '<span class="tag ' + k + '">' + esc(o.text) + '</span>' : '';
         }
         const tg = c.querySelector('.tag, .tw'),

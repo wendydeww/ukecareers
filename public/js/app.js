@@ -217,7 +217,7 @@ function istat(id) {
   return l.some((t) => t.st !== 'Not Started') ? 'In Progress' : 'Not Started';
 }
 const sc = (s) =>
-  s === 'Completed' ? 'ok' : s === 'At Risk' || s === 'Blocked' ? 'bad' : s === 'In Progress' ? '' : 'warn';
+  s === 'Completed' ? 'ok' : s === 'At Risk' || s === 'Blocked' ? 'bad' : s === 'In Progress' ? 'go' : 'warn';
 const nextM = (id) => {
   const l = tasksOf(id)
     .filter((t) => !done(t))
@@ -612,6 +612,41 @@ function pday(w) {
   const mo = MON[L[2].slice(0, 3).toLowerCase()];
   return (L[3] || (mo >= 6 ? '2026' : '2027')) + '-' + p2(mo + 1) + '-' + p2(+L[1]);
 }
+// Approximate deadlines: Early = last day of week 1 (7th), Mid = middle day, Late = first day of the last week.
+const APX = ['Early', 'Mid', 'Late'],
+  apxDay = (k, ym) => {
+    const [y, m] = ym.split('-').map(Number),
+      n = new Date(y, m, 0).getDate();
+    return ym + '-' + p2(k === 'Early' ? 7 : k === 'Mid' ? Math.ceil(n / 2) : n - 6);
+  },
+  apxOf = (w) => {
+    const m = /^(Early|Mid|Late) ([A-Z][a-z]{2}) (\d{4})$/.exec(w || '');
+    return m ? { k: m[1], ym: m[3] + '-' + p2(MON[m[2].toLowerCase()] + 1) } : null;
+  },
+  apxLabel = (k, ym) =>
+    k +
+    ' ' +
+    new Date(ym + '-01T00:00').toLocaleDateString('en-GB', { month: 'short' }).slice(0, 3) +
+    ' ' +
+    ym.slice(0, 4);
+// Guess a picker value from an old free-text timing note ("1st week Nov 2026", "Mid Jan").
+function apxGuess(w) {
+  const m = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b(?:\s+(\d{4}))?/i.exec(w || ''),
+    k = /early|1st week|beginning/i.test(w || '')
+      ? 'Early'
+      : /mid|2nd week/i.test(w || '')
+        ? 'Mid'
+        : /late|end/i.test(w || '')
+          ? 'Late'
+          : '';
+  if (!m || !k) return null;
+  const mo = MON[m[1].toLowerCase()];
+  return { k, ym: (m[2] || (mo >= 6 ? '2026' : '2027')) + '-' + p2(mo + 1) };
+}
+function dlMode(v) {
+  $('#fdue').hidden = v !== 'Exact';
+  $('#fmo').hidden = !APX.includes(v);
+}
 function dkey(t) {
   const pd = dueOf(t);
   if (pd) return pd;
@@ -648,7 +683,7 @@ function dkey(t) {
                   : 28;
   return y + '-' + p2(mo + 1) + '-' + p2(dd);
 }
-const dlt = (t) => (t.due ? fdate(t.due) : esc(t.when || 'TBC'));
+const dlt = (t) => (apxOf(t.when) ? esc(t.when) : t.due ? fdate(t.due) : esc(t.when || 'TBC'));
 function markDone(id) {
   const t = S.tasks.find((x) => x.id === id);
   if (!t) return;
@@ -793,7 +828,7 @@ const trow = (t, full) => {
       full ? `<span class="tini" style="--c:${c}">${ic}<span>${esc(ini(t.i).n)}</span></span>` : '',
       t.p === 'Medium' ? '' : `<span class="tpri ${t.p === 'High' ? 'hi' : ''}">${t.p} priority</span>`,
     ].filter(Boolean);
-  return `<tr class="click ${over(t) ? 'ov' : ''} ${done(t) ? 'dn' : ''}" data-q="${esc([t.n, t.note, t.d, t.o.join(' '), t.i, ini(t.i).n, t.st, t.p].join(' ').toLowerCase())}" data-fs="${esc(t.st)}" data-fp="${esc(t.p)}" data-fo="${esc('|' + t.o.join('|') + '|')}" data-fi="${esc(t.i)}" onclick="viewItem('${t.id}')"><td><div class="tnm" title="${esc(t.n)}">${esc(t.n)}</div>${meta.length ? `<div class="tmeta">${meta.join('')}</div>` : ''}</td><td>${towner(t)}</td><td class="tdue ${over(t) ? 'redt' : ''}">${t.due ? sdate(t.due) : esc(t.when || 'TBC')}${wsub(t)}</td><td><select class="ss ${sc(t.st)}" data-st="${t.id}" onclick="event.stopPropagation()">${ST.map((x) => `<option ${x === t.st ? 'selected' : ''}>${x}</option>`).join('')}</select></td><td class="tact"><button onclick="event.stopPropagation();edit('${t.id}')">Edit</button> <button class="g bad" onclick="event.stopPropagation();ask('Delete this task?',()=>del('tasks','${t.id}'))">Delete</button></td></tr>`;
+  return `<tr class="click ${over(t) ? 'ov' : ''} ${done(t) ? 'dn' : ''}" data-q="${esc([t.n, t.note, t.d, t.o.join(' '), t.i, ini(t.i).n, t.st, t.p].join(' ').toLowerCase())}" data-fs="${esc(t.st)}" data-fp="${esc(t.p)}" data-fo="${esc('|' + t.o.join('|') + '|')}" data-fi="${esc(t.i)}" onclick="viewItem('${t.id}')"><td><div class="tnm" title="${esc(t.n)}">${esc(t.n)}</div>${meta.length ? `<div class="tmeta">${meta.join('')}</div>` : ''}</td><td>${towner(t)}</td><td class="tdue ${over(t) ? 'redt' : ''}">${apxOf(t.when) ? esc(t.when.replace(/ \d{4}$/, '')) : t.due ? sdate(t.due) : esc(t.when || 'TBC')}${wsub(t)}</td><td><select class="ss ${sc(t.st)}" data-st="${t.id}" onclick="event.stopPropagation()">${ST.map((x) => `<option ${x === t.st ? 'selected' : ''}>${x}</option>`).join('')}</select></td><td class="tact"><button onclick="event.stopPropagation();edit('${t.id}')">Edit</button> <button class="g bad" onclick="event.stopPropagation();ask('Delete this task?',()=>del('tasks','${t.id}'))">Delete</button></td></tr>`;
 };
 const tfbar = (l, ini_, own_) => {
   const opt = (a, all) =>
@@ -1797,6 +1832,9 @@ function edit(id, init, own) {
     pl = PPL.map((p) => p[0]),
     ms = (v, sel) =>
       `<details class="dd" id="${v}"><summary>${esc(sel.join(', ')) || 'Select…'}</summary><div class="ddl">${pl.map((p) => `<label><input type="checkbox" value="${esc(p)}" ${sel.includes(p) ? 'checked' : ''}>${esc(p)}</label>`).join('')}</div></details>`;
+  const ax = apxOf(t.when) || (!t.due && apxGuess(t.when)) || null,
+    dm = ax ? ax.k : t.due || pday(t.when) ? 'Exact' : t._new ? 'Exact' : 'TBC';
+  if (dm === 'Exact' && !t.due) t.due = pday(t.when);
   $('#dlg').innerHTML =
     `<h3>${t._new ? 'Add' : 'Edit'} task</h3>${L('Task name', `<input id="fn" value="${esc(t.n)}">`)}<label>Links</label><div id="flk"></div>${L('Description / expected deliverable', `<textarea id="fd" rows=2>${esc(t.d)}</textarea>`)}${L(
       'Initiative',
@@ -1805,8 +1843,11 @@ function edit(id, init, own) {
         .join('')}</select>`,
     )}
  <div class="grid fg fg2"><div>${L('Owner(s) – none = unassigned', ms('fo', t.o))}</div><div>${L('Supporting', ms('fs', t.s))}</div></div>
- <div class="grid fg fg3"><div>${L('Priority', `<select id="fp">${PR.map((x) => `<option ${x === t.p ? 'selected' : ''}>${x}</option>`).join('')}</select>`)}</div><div>${L('Deadline', `<input type="${t.due ? 'date' : 'text'}" id="fdue" value="${t.due}" placeholder="TBC" onfocus="this.type='date'" onblur="if(!this.value)this.type='text'">`)}</div><div>${L('Status', `<select id="fst">${ST.map((x) => `<option ${x === t.st ? 'selected' : ''}>${x}</option>`).join('')}</select>`)}</div></div>
- ${L('Timing note (e.g. “Mid Jan 2027”)', `<input id="fw" value="${esc(t.when)}">`)}${L('Progress notes / latest update', `<textarea id="fnote" rows=2>${esc(t.note)}</textarea>`)}
+ <div class="grid fg fg2"><div>${L('Priority', `<select id="fp">${PR.map((x) => `<option ${x === t.p ? 'selected' : ''}>${x}</option>`).join('')}</select>`)}</div><div>${L('Status', `<select id="fst">${ST.map((x) => `<option ${x === t.st ? 'selected' : ''}>${x}</option>`).join('')}</select>`)}</div></div>
+ ${L(
+   'Deadline',
+   `<div class="dlr"><select id="fdm" aria-label="Deadline type" onchange="dlMode(this.value)">${['Exact', ...APX, 'TBC'].map((x) => `<option value="${x}" ${x === dm ? 'selected' : ''}>${x === 'Exact' ? 'Exact date' : x === 'TBC' ? 'TBC' : x + ' of month'}</option>`).join('')}</select><input type="date" id="fdue" aria-label="Deadline date" value="${dm === 'Exact' ? t.due : ''}" ${dm === 'Exact' ? '' : 'hidden'}><input type="month" id="fmo" aria-label="Deadline month" value="${ax ? ax.ym : ''}" ${ax ? '' : 'hidden'}></div>${t.when && !apxOf(t.when) ? `<div class="mut sm">Previously: “${esc(t.when)}”</div>` : ''}`,
+ )}${L('Progress notes / latest update', `<textarea id="fnote" rows=2>${esc(t.note)}</textarea>`)}
  <div class="frow"><button class="p" onclick="saveT('${t.id}',${t._new ? 1 : 0})">Save</button><button onclick="saveT('${t.id}',${t._new ? 1 : 0},1)">Mark completed</button>${t._new ? '' : `<button class="g bad" onclick="ask('Delete this task?',()=>del('tasks','${t.id}'))">Delete</button>`}<button class="g" onclick="$('#dlg').close()" style="margin-left:auto">Cancel</button></div>`;
   $('#dlg')
     .querySelectorAll('details.dd')
@@ -2018,10 +2059,11 @@ function qcTasks() {
   if (!L.length) return '';
   const rows = L.map((t) => {
     const at = t.qcAt || t.upd,
-      late = at && -days(at) > QC_DAYS;
-    return `<tr class="click" onclick="viewItem('${t.id}')"><td><b>${esc(t.n)}</b><div class="mut sm">${esc(t.note || t.d)}</div></td><td>${t.i ? ichip(t.i) : ''}</td><td>${own(t)}</td><td class="sm" style="white-space:nowrap">${at ? fdate(at) : '—'}${late ? ` <span class="tag bad" title="Past the ${QC_DAYS}-day QC turnaround">${-days(at)} days</span>` : ''}</td><td><select class="ss warn" aria-label="QC decision" onclick="event.stopPropagation()" onchange="qcTask('${t.id}',this.value)">${QCT.map((x) => `<option>${x}</option>`).join('')}</select></td></tr>`;
+      late = at && -days(at) > QC_DAYS,
+      { c, ic } = ci(t.i);
+    return `<tr class="click" onclick="viewItem('${t.id}')" data-q="${esc([t.n, t.o.join(' '), ini(t.i).n].join(' ').toLowerCase())}"><td><div class="tnm" title="${esc(t.n)}">${esc(t.n)}</div><div class="tmeta">${t.i ? `<span class="tini" style="--c:${c}">${ic}<span>${esc(ini(t.i).n)}</span></span>` : ''}</div></td><td>${towner(t)}</td><td class="tdue ${late ? 'redt' : ''}">${at ? sdate(at) : '—'}${late ? `<small class="tw late" title="Past the ${QC_DAYS}-day QC turnaround">${-days(at)} days in QC</small>` : ''}</td><td><select class="ss warn" aria-label="QC decision" onclick="event.stopPropagation()" onchange="qcTask('${t.id}',this.value)">${QCT.map((x) => `<option>${x}</option>`).join('')}</select></td></tr>`;
   }).join('');
-  return `<div class="sec"><span>Action items pending QC <span class="sec-n">${L.length}</span></span></div><div class="card np"><div class="wrap tt"><table><tr><th>Action Item</th><th>Initiative</th><th>Owner(s)</th><th>In QC since</th><th>QC Decision</th></tr>${rows}</table></div></div>`;
+  return `<div class="sec"><span>Action items pending QC <span class="sec-n">${L.length}</span></span></div><div class="card np"><div class="wrap tt tk"><table><tr><th>Task</th><th>Assigned</th><th>In QC since</th><th>QC Decision</th></tr>${rows}</table></div></div>`;
 }
 function qcPage() {
   const o = { [QCS[0]]: 0, [QCS[1]]: 1 },
@@ -2153,10 +2195,19 @@ function qcPage() {
     true,
   );
 })();
+// Deadline picker → { due, when }: due is always an exact date; when keeps the "Early Dec 2026" label.
+function dlVal() {
+  const m = $('#fdm').value;
+  if (m === 'Exact') return { due: $('#fdue').value, when: '' };
+  if (APX.includes(m) && $('#fmo').value)
+    return { due: apxDay(m, $('#fmo').value), when: apxLabel(m, $('#fmo').value) };
+  return { due: '', when: m === 'TBC' ? 'TBC' : '' };
+}
 function saveT(id, isNew, fin) {
   const g = (i) => $('#' + i).value,
     ms = (i) => [...$('#' + i).querySelectorAll('input:checked')].map((o) => o.value);
   if (!g('fn').trim()) return say('Task name required');
+  if (APX.includes(g('fdm')) && !g('fmo')) return say('Pick the month for the deadline');
   if (!lkAdd()) return;
   const o = {
       id,
@@ -2166,8 +2217,7 @@ function saveT(id, isNew, fin) {
       o: ms('fo'),
       s: ms('fs'),
       p: g('fp'),
-      due: g('fdue'),
-      when: g('fw'),
+      ...dlVal(),
       st: fin ? 'Completed' : g('fst'),
       note: g('fnote'),
       links: LK,
@@ -2188,7 +2238,6 @@ function saveT(id, isNew, fin) {
       .map((l) => (l.qc === undefined ? (({ qc, ...x }) => x)(l) : l))
       .concat([...cur.values()].filter((l) => !(l.id in was)));
   }
-  if (!o.due) o.due = pday(o.when);
   if (o.st === 'Completed') o.doneAt = (prev && prev.st === 'Completed' && prev.doneAt) || TODAY;
   if (o.st === 'Pending QC') o.qcAt = (prev && prev.st === 'Pending QC' && prev.qcAt) || TODAY;
   qcLogDiff(prev, o.links, o.n, o.id);

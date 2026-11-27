@@ -11,6 +11,7 @@
   --peach: oklch(92.5% 0.04 48);
   --peach-ink: oklch(43% 0.1 40);
   --sage: oklch(92.5% 0.035 150);
+  --mint: oklch(95% 0.05 145); /* In Progress: lighter, brighter green than Completed */
   --sage-ink: oklch(41% 0.075 152);
   --butter: oklch(94.5% 0.05 92);
   --butter-ink: oklch(44% 0.08 75);
@@ -435,6 +436,10 @@ select.ss.ok {
   background-color: var(--sage);
   color: var(--sage-ink);
 }
+select.ss.go {
+  background-color: var(--mint);
+  color: var(--sage-ink);
+}
 select.ss.warn {
   background-color: var(--butter);
   color: var(--butter-ink);
@@ -471,6 +476,10 @@ select.ss.bad {
 }
 .ok {
   background-color: var(--sage);
+  color: var(--sage-ink);
+}
+.go {
+  background-color: var(--mint);
   color: var(--sage-ink);
 }
 .warn {
@@ -2795,6 +2804,14 @@ input[type='date']::-webkit-date-and-time-value {
 .av0 svg {
   width: 60%;
   height: 60%;
+}
+.dlr {
+  display: flex;
+  gap: var(--space-xs);
+}
+.dlr > * {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .fu1 {
   display: block;
