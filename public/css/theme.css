@@ -2515,42 +2515,9 @@ label {
   opacity: 1;
 }
 
-/* mobile task rows: colored status flag on the card corner */
+/* mobile task rows: long titles clamp to 2 lines until opened */
 @media (max-width: 820px) {
-  main tr.rc[data-fs] {
-    --sf: var(--color-muted);
-    padding-left: calc(var(--space-md) + 4px);
-    box-shadow: var(--stock);
-  }
-  main tr.rc[data-fs]::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 8px;
-    height: 32px;
-    border-radius: 0 0 var(--radius-input) 0;
-    background: var(--sf);
-  }
-  main tr.rc[data-fs='Not Started'] {
-    --sf: #7c3aed;
-  }
-  main tr.rc[data-fs='In Progress'] {
-    --sf: #2563eb;
-  }
-  main tr.rc[data-fs='Pending External Response'] {
-    --sf: #f59e0b;
-  }
-  main tr.rc[data-fs='Blocked'] {
-    --sf: #e11d48;
-  }
-  main tr.rc[data-fs='Completed'] {
-    --sf: #16a34a;
-  }
-  main tr.rc[data-fs='At Risk'] {
-    --sf: #ea580c;
-  }
-  main tr.rc[data-fs]:not(.open) > td:first-child b {
+  main tr.rc[data-fs]:not(.open) .tnm {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -2770,5 +2737,160 @@ input[type='date']::-webkit-date-and-time-value {
   }
   .eng > .row > b.golnk:hover {
     text-decoration-color: var(--color-accent);
+  }
+}
+
+/* ---------- task list (desktop) ---------- */
+.tnm {
+  font-weight: 600;
+}
+.tmeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--space-sm);
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+.tini {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  min-width: 0;
+  color: var(--c);
+}
+.tini svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.tpri.hi {
+  color: var(--color-error);
+}
+.tpri.hi::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 1px;
+}
+.tow {
+  display: inline-flex;
+  gap: var(--space-xs);
+  align-items: center;
+  white-space: nowrap;
+}
+.tow .av {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+.tw {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.tw.late {
+  color: var(--color-error);
+}
+@media (min-width: 821px) {
+  .tk table {
+    table-layout: fixed;
+  }
+  .tk th {
+    padding-block: var(--space-xs);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-muted);
+    background: var(--color-cotton);
+  }
+  .tk th:nth-child(2) {
+    width: 150px;
+  }
+  .tk th:nth-child(3) {
+    width: 140px;
+  }
+  .tk th:nth-child(4) {
+    width: 190px;
+  }
+  .tk th:nth-child(5) {
+    width: 84px;
+  }
+  .tk td {
+    vertical-align: middle;
+  }
+  .tnm,
+  .tini span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tmeta {
+    flex-wrap: nowrap;
+  }
+  .tk select.ss {
+    width: auto;
+    max-width: 100%;
+  }
+  .tfb select,
+  .tfb .tq {
+    --ctl: 34px;
+    font-size: 13px;
+  }
+  .tfb select {
+    border-color: transparent;
+    background-color: var(--color-paper-2);
+  }
+  .tact {
+    white-space: nowrap;
+    text-align: right;
+    opacity: 0;
+    transition: opacity var(--dur-micro) var(--ease-out);
+  }
+  tr:hover > .tact,
+  tr:focus-within > .tact {
+    opacity: 1;
+  }
+}
+.rsum .tw {
+  display: inline;
+}
+.tini {
+  align-items: flex-start;
+}
+.tini svg {
+  margin-top: 3px;
+}
+.icst {
+  display: none;
+}
+@media (max-width: 820px) {
+  .ic:not(.open) .icst {
+    display: block;
+    width: fit-content;
+    margin: var(--space-2xs) 0 0;
+    font-weight: 500;
+  }
+  /* list header: title + collapse on one line, then "Show completed" and "Add item" side by side */
+  .sec:has(> .row > button.p) > .row {
+    display: contents;
+  }
+  .sec:has(> .row > button.p) > span:first-child {
+    flex: 1 0 calc(100% - var(--ctl) - var(--space-sm));
+  }
+  .sec:has(> .row > button.p) > .row > button:not([aria-label^='Show or hide']) {
+    flex: 1 1 0;
+  }
+  main .sec button.ib.p .bl,
+  main .hd button.ib.p .bl {
+    display: inline;
+  }
+  main .sec button.ib.p,
+  main .hd button.ib.p {
+    gap: var(--space-xs);
   }
 }

@@ -430,7 +430,7 @@
             k = ['ok', 'warn', 'bad'].find((x) => sel.classList.contains(x)) || '';
           return o ? '<span class="tag ' + k + '">' + esc(o.text) + '</span>' : '';
         }
-        const tg = c.querySelector('.tag'),
+        const tg = c.querySelector('.tag, .tw'),
           t = (tg ? c.textContent.replace(tg.textContent, '') : c.textContent).trim(),
           sp = t ? '<span' + (c.classList.contains('redt') ? ' class="redt"' : '') + '>' + esc(t) + '</span>' : '';
         return sp + (tg ? tg.outerHTML : '');

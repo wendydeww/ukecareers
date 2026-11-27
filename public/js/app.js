@@ -698,6 +698,7 @@ const icard = (i) => {
   const t = tasksOf(i.id),
     p = pct(t),
     { c, ic } = ci(i.id),
+    st = istat(i.id),
     sup = [
       ...new Set(
         spo(i)
@@ -705,7 +706,7 @@ const icard = (i) => {
           .concat(i.xs || []),
       ),
     ];
-  return `<div class="ic" style="--c:${c}" onclick="icGo(event,'${i.id}')"><div class="ich"><span class="ico">${ic}</span><span>${esc(i.n)}</span><button type="button" class="g icx" aria-label="Show details" aria-expanded="false">${I('<path d="M6 9l6 6 6-6"/>')}</button></div><div class="icb"><div class="lab" style="margin-top:0">PIC</div><div>${i.lead.length ? esc(i.lead.join(', ')) : UNT}</div>${supOf(i).length ? `<div class="lab">Supporting</div><div>${esc(supOf(i).join(', '))}</div>` : ''}${
+  return `<div class="ic" style="--c:${c}" onclick="icGo(event,'${i.id}')"><div class="ich"><span class="ico">${ic}</span><span>${esc(i.n)}<span class="tag ${sc(st)} icst">${st}</span></span><button type="button" class="g icx" aria-label="Show details" aria-expanded="false">${I('<path d="M6 9l6 6 6-6"/>')}</button></div><div class="icb"><div class="lab" style="margin-top:0">PIC</div><div>${i.lead.length ? esc(i.lead.join(', ')) : UNT}</div>${supOf(i).length ? `<div class="lab">Supporting</div><div>${esc(supOf(i).join(', '))}</div>` : ''}${
     sup.length
       ? `<div class="lab">Sponsors & partners</div><div>${sup
           .slice(0, 6)
@@ -713,7 +714,7 @@ const icard = (i) => {
           .join('')}${sup.length > 6 ? `<span class="tag">+${sup.length - 6}</span>` : ''}</div>`
       : ''
   }
- <div class="row icp"><div style="flex:1">${bar(p, c)}</div><b style="color:${c}">${p}%</b></div><div class="row sm icn">${t.some(over) ? `<span class="tag bad">${t.filter(over).length} overdue</span>` : ''}<span class="mut" title="${esc(nextM(i.id))}">Next: ${esc(nextM(i.id))}</span></div><button class="p icopen" onclick="event.stopPropagation();location.hash='init/${i.id}'">Open initiative</button></div></div>`;
+ <div class="row icp"><div style="flex:1">${bar(p, c)}</div><span class="sm mut">${t.length ? `<b style="color:${c}">${t.filter(done).length}/${t.length}</b> tasks` : 'No tasks'}</span></div><div class="row sm icn"><span class="tag ${sc(st)}">${st}${t.some(over) ? ` · ${t.filter(over).length} overdue` : ''}</span><span class="mut" title="${esc(nextM(i.id))}">Next: ${esc(nextM(i.id))}</span></div><button class="p icopen" onclick="event.stopPropagation();location.hash='init/${i.id}'">Open initiative</button></div></div>`;
 };
 function icGo(e, id) {
   const c = e.currentTarget;
@@ -725,8 +726,13 @@ function icGo(e, id) {
     b.setAttribute('aria-label', o ? 'Hide details' : 'Show details');
   } else location.hash = 'init/' + id;
 }
+// At-risk initiatives first, finished ones last.
+const IRANK = { 'At Risk': 0, 'In Progress': 1, 'Not Started': 2, Completed: 3 };
 const inits = () =>
-  `<div class="hd"><h2>Initiative Tracker</h2><button class="p" onclick="initForm()">+ Add initiative</button></div><div class="grid g3">${INITS.map(icard).join('')}</div>`;
+  `<div class="hd"><h2>Initiative Tracker</h2><button class="p" onclick="initForm()">+ Add initiative</button></div><div class="grid g3">${INITS.slice()
+    .sort((a, b) => IRANK[istat(a.id)] - IRANK[istat(b.id)])
+    .map(icard)
+    .join('')}</div>`;
 function initPage(id) {
   const i = ini(id),
     l = tasksOf(id),
@@ -750,8 +756,41 @@ function initPage(id) {
    l.length ? 'All tasks completed.' : 'No tasks yet.',
  )}</div>`;
 }
-const trow = (t, full) =>
-  `<tr class="click ${over(t) ? 'ov' : ''} ${done(t) ? 'dn' : ''}" data-q="${esc([t.n, t.note, t.d, t.o.join(' '), t.i, t.st, t.p].join(' ').toLowerCase())}" data-fs="${esc(t.st)}" data-fp="${esc(t.p)}" data-fo="${esc('|' + t.o.join('|') + '|')}" data-fi="${esc(t.i)}" onclick="viewItem('${t.id}')"><td>${full ? '<div class="cl3">' : ''}<b>${esc(t.n)}</b><div class="mut sm">${esc(t.note || t.d)}</div>${full ? '</div>' : ''}</td>${full ? `<td>${ichip(t.i)}</td>` : ''}<td>${own(t)}</td><td><span class="tag ${t.p === 'High' ? 'bad' : t.p === 'Low' ? '' : 'warn'}">${t.p}</span></td><td class="${over(t) ? 'redt' : ''}">${dlt(t)}${wchip(t)}</td><td><select class="ss ${sc(t.st)}" data-st="${t.id}" onclick="event.stopPropagation()">${ST.map((x) => `<option ${x === t.st ? 'selected' : ''}>${x}</option>`).join('')}</select></td><td style="white-space:nowrap"><button onclick="event.stopPropagation();edit('${t.id}')">Edit</button> <button class="g bad" onclick="event.stopPropagation();ask('Delete this task?',()=>del('tasks','${t.id}'))">Delete</button></td></tr>`;
+// Task row: title with initiative/priority underneath, owner avatars, short deadline, status, actions on hover.
+const sdate = (d) =>
+  new Date(d + 'T00:00').toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    ...(Math.abs(days(d)) > 300 ? { year: 'numeric' } : {}),
+  });
+const wsub = (t) => {
+  if (done(t)) return '';
+  if (inQC(t)) return `<small class="tw">In QC since ${sdate(qcSince(t))}</small>`;
+  if (t.st === 'Pending External Response') return '<small class="tw">Awaiting reply</small>';
+  if (qcFix(t)) return '<small class="tw late">Changes requested</small>';
+  if (over(t)) {
+    const n = -days(dueOf(t));
+    return `<small class="tw late">${n} day${n === 1 ? '' : 's'} overdue</small>`;
+  }
+  return '';
+};
+const towner = (t) =>
+  t.o.length
+    ? `<span class="tow" title="${esc(t.o.join(', '))}"><span class="avs">${t.o
+        .slice(0, 3)
+        .map(av)
+        .join(
+          '',
+        )}</span><span>${esc(t.o[0])}${t.o.length > 1 ? ` <span class="mut">+${t.o.length - 1}</span>` : ''}</span></span>`
+    : UNT;
+const trow = (t, full) => {
+  const { c, ic } = ci(t.i),
+    meta = [
+      full ? `<span class="tini" style="--c:${c}">${ic}<span>${esc(ini(t.i).n)}</span></span>` : '',
+      t.p === 'Medium' ? '' : `<span class="tpri ${t.p === 'High' ? 'hi' : ''}">${t.p} priority</span>`,
+    ].filter(Boolean);
+  return `<tr class="click ${over(t) ? 'ov' : ''} ${done(t) ? 'dn' : ''}" data-q="${esc([t.n, t.note, t.d, t.o.join(' '), t.i, ini(t.i).n, t.st, t.p].join(' ').toLowerCase())}" data-fs="${esc(t.st)}" data-fp="${esc(t.p)}" data-fo="${esc('|' + t.o.join('|') + '|')}" data-fi="${esc(t.i)}" onclick="viewItem('${t.id}')"><td><div class="tnm" title="${esc(t.n)}">${esc(t.n)}</div>${meta.length ? `<div class="tmeta">${meta.join('')}</div>` : ''}</td><td>${towner(t)}</td><td class="tdue ${over(t) ? 'redt' : ''}">${t.due ? sdate(t.due) : esc(t.when || 'TBC')}${wsub(t)}</td><td><select class="ss ${sc(t.st)}" data-st="${t.id}" onclick="event.stopPropagation()">${ST.map((x) => `<option ${x === t.st ? 'selected' : ''}>${x}</option>`).join('')}</select></td><td class="tact"><button onclick="event.stopPropagation();edit('${t.id}')">Edit</button> <button class="g bad" onclick="event.stopPropagation();ask('Delete this task?',()=>del('tasks','${t.id}'))">Delete</button></td></tr>`;
+};
 const tfbar = (l, ini_, own_) => {
   const opt = (a, all) =>
       `<option value="">${all}</option>` + a.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join(''),
@@ -762,13 +801,13 @@ const tfbar = (l, ini_, own_) => {
 const ttable = (l, full, own_ = !full, empty = 'No tasks yet.') => {
   return (
     tfbar(l, full, own_) +
-    `<div class="wrap tt"><table><tr><th>Task</th>${full ? '<th>Initiative</th>' : ''}<th>Assigned</th><th>Priority</th><th>Deadline</th><th>Status</th><th></th></tr>${
+    `<div class="wrap tt tk"><table><tr><th>Task</th><th>Assigned</th><th>Deadline</th><th>Status</th><th></th></tr>${
       l
         .slice()
         .sort(urg)
         .map((t) => trow(t, full))
-        .join('') || `<tr class="tnone"><td colspan=7 class="mut">${empty}</td></tr>`
-    }<tr class="tnone tmiss" hidden><td colspan=7 class="mut">No tasks match your filters.</td></tr></table></div>`
+        .join('') || `<tr class="tnone"><td colspan=5 class="mut">${empty}</td></tr>`
+    }<tr class="tnone tmiss" hidden><td colspan=5 class="mut">No tasks match your filters.</td></tr></table></div>`
   );
 };
 function ttFilter(box) {
