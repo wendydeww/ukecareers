@@ -967,16 +967,23 @@ function viewItem(id) {
   if (!t) return;
   const d = $('#dlg'),
     row = (k, v) => (v ? `<div class="vi-r"><span class="mut sm">${k}</span><div>${v}</div></div>` : '');
-  const hist = (S.log || [])
+  // History: newest first, without repeating the task title; older entries fold away.
+  const hl = (S.log || [])
     .filter((x) => x.tid === id || (!x.tid && String(x.text || '').includes('“' + t.n + '”')))
     .sort((a, b) => String(b.t).localeCompare(String(a.t)))
     .slice(0, 12)
     .map(
       (x) =>
-        `<div class="sm"><span class="mut">${fdate(String(x.t).slice(0, 10))} · ${esc(x.who)}</span> ${esc(x.text)}</div>`,
-    )
-    .join('');
-  d.innerHTML = `<h3 style="margin-top:0">${esc(t.n)}</h3>${row('Initiative', t.i ? `<a href="#init/${t.i}" onclick="$('#dlg').close()">${ichip(t.i)}</a>` : '')}${row('Description', esc(t.d).replace(/\n/g, '<br>'))}${row('Notes', esc(t.note).replace(/\n/g, '<br>'))}${row('Links', linksHtml(t.links))}${row('Owner(s)', own(t))}${row('Supporting', esc((t.s || []).join(', ')))}${row('Priority', `<span class="tag ${t.p === 'High' ? 'bad' : t.p === 'Low' ? '' : 'warn'}">${esc(t.p)}</span>`)}${row('Deadline', dlt(t) + wchip(t))}${row('Status', esc(t.st))}${row('Completed', t.doneAt && done(t) ? fdate(t.doneAt) : '')}${row('Last updated', t.upd ? fdate(t.upd) : '')}${row('History', hist)}<div class="frow"><button class="p" id="vi_e">Edit</button><button class="g" id="vi_x" style="margin-left:auto">Close</button></div>`;
+        `<li><span class="mut">${fdate(String(x.t).slice(0, 10))} · ${esc(x.who)}</span> ${esc(
+          String(x.text || '')
+            .replace(new RegExp('( of| on| for)? “' + t.n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '”'), '')
+            .replace('Pending External Response', 'Pending QC'),
+        )}</li>`,
+    ),
+    hist = hl.length
+      ? `<ul class="vi-h">${hl.slice(0, 2).join('')}</ul>${hl.length > 2 ? `<details class="vi-hm"><summary>Show all ${hl.length}</summary><ul class="vi-h">${hl.slice(2).join('')}</ul></details>` : ''}`
+      : '';
+  d.innerHTML = `<h3 tabindex="-1" autofocus style="margin-top:0;max-width:none;outline:none">${esc(t.n)}</h3><div class="vi-g">${row('Initiative', t.i ? `<a href="#init/${t.i}" onclick="$('#dlg').close()">${ichip(t.i)}</a>` : '')}${row('Status', `<span class="tag ${sc(t.st)}">${esc(t.st)}</span>`)}${row('Owner(s)', own(t))}${row('Supporting', esc((t.s || []).join(', ')))}${row('Priority', `<span class="tag ${t.p === 'High' ? 'bad' : t.p === 'Low' ? '' : 'warn'}">${esc(t.p)}</span>`)}${row('Deadline', dlt(t) + wchip(t))}${row('Completed', t.doneAt && done(t) ? fdate(t.doneAt) : '')}${row('Last updated', t.upd ? fdate(t.upd) : '')}</div>${row('Description', esc(t.d).replace(/\n/g, '<br>'))}${row('Notes', esc(t.note).replace(/\n/g, '<br>'))}${row('Links', linksHtml(t.links))}${row('History', hist)}<div class="frow"><button class="p" id="vi_e">Edit</button><button class="g" id="vi_x" style="margin-left:auto">Close</button></div>`;
   $('#vi_x').onclick = () => d.close();
   $('#vi_e').onclick = () => edit(id);
   d.showModal();

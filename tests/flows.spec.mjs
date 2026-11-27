@@ -114,7 +114,8 @@ test('task history shows logged changes', async ({ page }) => {
   await addTask(page, { id: 'th', n: 'History test task' });
   await page.evaluate(() => markDone('th'));
   await page.evaluate(() => viewItem('th'));
-  await expect(page.locator('#dlg')).toContainText('completed “History test task”');
+  // history lines drop the task title, which is already the dialog heading
+  await expect(page.locator('#dlg .vi-h')).toContainText('Someone completed');
 });
 
 test('long task lists show 10 rows and a Show all button instead of an inner scroll', async ({ page }) => {

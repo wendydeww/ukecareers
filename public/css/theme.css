@@ -1502,6 +1502,29 @@ details.dd .ddn .nn {
   margin-top: 2px;
   overflow-wrap: anywhere;
 }
+/* task detail: short fields in a grid, long text and history below */
+.vi-g {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 0 var(--space-lg);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--color-rule);
+}
+.vi-h {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.vi-h li + li {
+  margin-top: var(--space-2xs);
+}
+.vi-hm summary {
+  margin-top: var(--space-2xs);
+  font-size: 13px;
+  color: var(--color-muted);
+  cursor: pointer;
+}
 
 /* edit-task form layout */
 dialog h3 {
