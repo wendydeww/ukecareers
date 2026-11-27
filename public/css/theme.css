@@ -1503,12 +1503,27 @@ details.dd .ddn .nn {
   overflow-wrap: anywhere;
 }
 /* task detail: short fields in a grid, long text and history below */
-.vi-g {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 0 var(--space-lg);
-  padding-bottom: var(--space-sm);
+.vi-t {
+  width: 100%;
+  margin-top: var(--space-sm);
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.vi-t th,
+.vi-t td {
+  padding: var(--space-2xs) var(--space-xs);
   border-bottom: 1px solid var(--color-rule);
+  text-align: left;
+  vertical-align: middle;
+}
+.vi-t th {
+  width: 1%;
+  white-space: nowrap;
+  font-weight: 400;
+  color: var(--color-muted);
+}
+.vi-t .tag {
+  margin: 0;
 }
 .vi-h {
   margin: 0;
@@ -3024,4 +3039,14 @@ input[type='date']::-webkit-date-and-time-value {
 }
 .ban .ebm .bl {
   display: inline;
+}
+@media (max-width: 560px) {
+  /* task detail table: one label/value pair per line on phones */
+  .vi-t tr {
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+  .vi-t th {
+    width: auto;
+  }
 }
