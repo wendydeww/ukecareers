@@ -1,4 +1,4 @@
-/* UKECareers – Supabase sync layer: auth, versioned saves, realtime, presence, mobile shell */
+/* UKECareers – Supabase sync layer (no login): versioned saves, realtime, presence, mobile shell */
 (function () {
   'use strict';
   const C = window.UKEC_CONFIG || {},
@@ -128,7 +128,7 @@
     const b = document.createElement('header');
     b.id = 'bar';
     b.innerHTML =
-      '<button id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b class="bt">UKECareers</b><span id="sync" class="sp warn" role="status"></span><span id="onl" class="onl"></span><button id="so" class="g" hidden>Sign out</button>';
+      '<button id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b class="bt">UKECareers</b><span id="sync" class="sp warn" role="status"></span><span id="onl" class="onl"></span>';
     document.body.appendChild(b);
     const s = document.createElement('div');
     s.id = 'scrim';
@@ -181,7 +181,6 @@
       );
     }
     MQ.addEventListener ? MQ.addEventListener('change', close) : MQ.addListener(close);
-    $('#so').onclick = () => sb && sb.auth.signOut();
     window.addEventListener('online', () => {
       st = 'connecting';
       ui();
@@ -192,42 +191,6 @@
       ui();
     });
     ui();
-  }
-  function card(h) {
-    const d = document.createElement('div');
-    d.id = 'login';
-    d.innerHTML = '<div class="lc">' + h + '</div>';
-    document.body.appendChild(d);
-    return d;
-  }
-  function login() {
-    return new Promise((res) => {
-      const d = card(
-        '<h1>UKECareers workspace</h1><p class="mut">Sign in with your team email.</p><form><input id="lE" type="email" autocomplete="email" placeholder="you@email.com" required><input id="lP" type="password" autocomplete="current-password" placeholder="Password"><button class="p" id="lGo">Sign in</button></form><button type="button" class="g" id="lMl">Email me a sign-in link instead</button><div id="lM" class="sm mut"></div>',
-      );
-      const m = (t) => ($('#lM').textContent = t);
-      d.querySelector('form').onsubmit = async (e) => {
-        e.preventDefault();
-        m('Signing in…');
-        const { error } = await sb.auth.signInWithPassword({ email: $('#lE').value.trim(), password: $('#lP').value });
-        if (error) m(error.message);
-      };
-      $('#lMl').onclick = async () => {
-        const email = $('#lE').value.trim();
-        if (!email) return m('Enter your email first.');
-        const { error } = await sb.auth.signInWithOtp({
-          email,
-          options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname },
-        });
-        m(error ? error.message : 'Check your inbox for the sign-in link.');
-      };
-      sb.auth.onAuthStateChange((e, s) => {
-        if (s) {
-          d.remove();
-          res(s);
-        }
-      });
-    });
   }
   async function pull(c) {
     const { data, error } = await sb.from('records').select('id,data,version').eq('coll', c);
@@ -299,7 +262,7 @@
     st = 'connecting';
     ui();
     sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
     person = '';
     sb.channel('records-live')

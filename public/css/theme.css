@@ -259,8 +259,7 @@ a.back .i {
 .sc,
 .team,
 .hero,
-dialog,
-.lc {
+dialog {
   background: var(--color-cotton);
   color: var(--color-print);
   border: 0;
@@ -1303,38 +1302,6 @@ dialog input[type='checkbox'] {
   color: var(--color-muted);
 }
 
-/* ---------- login (sync.js) ---------- */
-#login {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-modal);
-  display: grid;
-  place-items: center;
-  padding: var(--space-md);
-  background: var(--color-desk);
-}
-.lc {
-  width: min(400px, 100%);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-  padding: var(--space-xl) var(--space-lg);
-}
-.lc h1 {
-  font-size: var(--text-2xl);
-}
-.lc form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-}
-.lc input,
-.lc button {
-  width: 100%;
-  min-height: 44px;
-  font-size: 16px;
-}
-
 /* ---------- action table: toolbar + 5-row scroll ---------- */
 .tfb {
   display: flex;
@@ -1887,8 +1854,7 @@ label {
     font-weight: 600;
     letter-spacing: -0.01em;
   }
-  #bar .sp,
-  #bar #so {
+  #bar .sp {
     flex: none;
   }
   .sp small,
