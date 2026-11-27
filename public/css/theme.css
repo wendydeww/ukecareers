@@ -20,6 +20,14 @@
   --rose: oklch(92% 0.04 22);
   --rose-ink: oklch(46% 0.14 26);
 
+  --in0: oklch(52% 0.13 33);
+  --in1: oklch(48% 0.075 152);
+  --in2: oklch(50% 0.085 72);
+  --in3: oklch(49% 0.085 300);
+  --in4: oklch(48% 0.06 210);
+  --in5: oklch(49% 0.1 350);
+  --in6: oklch(49% 0.065 115);
+
   --ink: var(--color-ink);
 
   --stock: var(--edge-stock), var(--cast-stock);

@@ -407,7 +407,7 @@ const I = (p) =>
     '<path d="M4 6h16M4 12h16M4 18h10"/>',
   ],
   ICO = Array.from({ length: 14 }, (_, k) => I(ICP[k % 6])),
-  ICL = ['var(--color-ink-2)']; // one neutral ink; colour is kept for status and overdue
+  ICL = Array.from({ length: 14 }, (_, k) => 'var(--in' + (k % 7) + ')');
 const ci = (id) => {
   const k = INITS.findIndex((i) => i.id === id);
   return k < 0
@@ -416,8 +416,10 @@ const ci = (id) => {
 };
 const CTH = { Ronan: 'Banking & Finance', Alisha: 'Legal & Consulting', Jonathan: 'Engineering & Technology (STEM)' },
   lbl = (i, n) => (i.id === 'COMP' && CTH[n] ? i.n + ' – ' + CTH[n] : i.n);
-const ring = (p, c) => `<div class="ring" style="--p:${p};${c ? '--c:' + c : ''}"><b>${p}%</b></div>`,
-  bar = (p, c) => `<div class="bar" style="${c ? '--c:' + c : ''}"><i style="width:${p}%"></i></div>`;
+// Bars and rings without an initiative colour show how far along they are: red, amber, green.
+const pcol = (p) => (p >= 67 ? 'var(--sage-ink)' : p >= 34 ? 'var(--butter-ink)' : 'var(--rose-ink)');
+const ring = (p, c) => `<div class="ring" style="--p:${p};--c:${c || pcol(p)}"><b>${p}%</b></div>`,
+  bar = (p, c) => `<div class="bar" style="--c:${c || pcol(p)}"><i style="width:${p}%"></i></div>`;
 const ichip = (id) => {
   const { c, ic } = ci(id);
   return `<span class="tag w" style="background:color-mix(in oklab,${c} 14%,transparent);color:${c}">${ic} ${esc(ini(id).n)}</span>`;
