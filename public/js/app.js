@@ -782,7 +782,7 @@ const towner = (t) =>
         .join(
           '',
         )}</span><span>${esc(t.o[0])}${t.o.length > 1 ? ` <span class="mut">+${t.o.length - 1}</span>` : ''}</span></span>`
-    : UNT;
+    : `<span class="tow mut"><span class="av av0">${I('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>')}</span>Unassigned</span>`;
 const trow = (t, full) => {
   const { c, ic } = ci(t.i),
     meta = [

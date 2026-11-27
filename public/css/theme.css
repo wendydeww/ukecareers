@@ -2788,6 +2788,14 @@ input[type='date']::-webkit-date-and-time-value {
   height: 24px;
   font-size: 11px;
 }
+.tow .av0 {
+  background: var(--color-paper-2);
+  color: var(--color-muted);
+}
+.av0 svg {
+  width: 60%;
+  height: 60%;
+}
 .tw {
   display: block;
   font-size: 12px;
