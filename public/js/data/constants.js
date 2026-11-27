@@ -2,6 +2,8 @@
 const UN = 'Unassigned – Requires Allocation',
   ST = ['Not Started', 'In Progress', 'Pending External Response', 'Blocked', 'Completed'],
   PR = ['High', 'Medium', 'Low'];
+// People fields are arrays; older records hold strings like "Wendy & Ashton" or "Adam, Sofea".
+const ppl = (v) => (Array.isArray(v) ? v : String(v || '').split(/\s*(?:,|&)\s*/)).filter(Boolean);
 const TODAY = new Date().toISOString().slice(0, 10),
   $ = (s) => document.querySelector(s);
 // shortcut: team roster is hardcoded, move it to the database if members change mid-year.

@@ -57,7 +57,8 @@ const mkS = (n, sh, tier, w, lg) => ({
     latest: '',
     out: '',
     next: '',
-    pic: '',
+    pic: [],
+    i: WID(k),
     tl: (INITS.find((i) => i.id === WID(k)) || {}).tl || '',
   })),
 });

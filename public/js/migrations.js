@@ -84,7 +84,26 @@ function mgT(l) {
 }
 function mgS(s) {
   if (s.tier === 'Affiliates / Potential Partners') s.tier = 'Potential Sponsors';
-  if ((s.v || 0) >= 3) return s;
+  if ((s.v || 0) < 3) mgS3(s);
+  if (s.v < 4) {
+    // v4: engagements and deliverables point at initiatives by id; people fields become arrays.
+    (s.eng || []).forEach((e) => {
+      if (e.i === undefined) e.i = WID(e.k);
+      e.pic = ppl(e.pic);
+    });
+    (s.dlv || []).forEach((d) => {
+      if (d.i && !INITS.concat(OPS).some((x) => x.id === d.i)) d.i = WID(d.i) || d.i;
+      d.who = ppl(d.who);
+    });
+    (s.log || []).forEach((l) => {
+      l.nr = ppl(l.nr);
+      l.ppl = ppl(l.ppl);
+    });
+    s.v = 4;
+  }
+  return s;
+}
+function mgS3(s) {
   const old = s.lia;
   if (s.n === 'DUG' && s.lia === 'Yi Lingg') s.lia = 'Olivia';
   if (/\(MAG\)/.test(s.n) && s.lia === WA) s.lia = 'Yi Lingg';
@@ -111,5 +130,4 @@ function mgS(s) {
     }
   });
   s.v = 3;
-  return s;
 }
