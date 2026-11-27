@@ -733,42 +733,31 @@ function dash() {
   }  <div class="sec" style="align-items:center"><span>Team Progress <span class="sec-n">${PPL.length}</span></span></div><div class="team"><div class="pr pr-h" aria-hidden="true"><span>Person</span><span>Initiatives led</span><span>Sponsors</span><span>Their tasks done</span></div><div class="tt">${PPL.map(([n, r]) => pcard(n, r)).join('')}</div></div>`;
 }
 /* ---- initiatives ---- */
+// Initiative table row: name + sponsors, team avatars (supporting faded), progress, next step, status dot.
 const icard = (i) => {
   const t = tasksOf(i.id),
-    p = pct(t),
     { c, ic } = ci(i.id),
     st = istat(i.id),
-    sup = [
+    nx = t.filter((x) => !done(x)).sort(urg)[0],
+    no = t.filter(over).length,
+    sp = [
       ...new Set(
         spo(i)
           .map((x) => x.n)
           .concat(i.xs || []),
       ),
-    ];
-  return `<div class="ic" style="--c:${c}" onclick="icGo(event,'${i.id}')"><div class="ich"><span class="ico">${ic}</span><span>${esc(i.n)}<span class="tag ${sc(st)} icst">${st}</span></span><button type="button" class="g icx" aria-label="Show details" aria-expanded="false">${I('<path d="M6 9l6 6 6-6"/>')}</button></div><div class="icb"><div class="lab" style="margin-top:0">PIC</div><div>${i.lead.length ? esc(i.lead.join(', ')) : UNT}</div>${supOf(i).length ? `<div class="lab">Supporting</div><div>${esc(supOf(i).join(', '))}</div>` : ''}${
-    sup.length
-      ? `<div class="lab">Sponsors & partners</div><div>${sup
-          .slice(0, 6)
-          .map((x) => `<span class="tag">${esc(x)}</span>`)
-          .join('')}${sup.length > 6 ? `<span class="tag">+${sup.length - 6}</span>` : ''}</div>`
-      : ''
-  }
- <div class="row icp"><div style="flex:1">${bar(p, c)}</div><span class="sm mut">${t.length ? `<b style="color:${c}">${t.filter(done).length}/${t.length}</b> tasks` : 'No tasks'}</span></div><div class="row sm icn"><span class="tag ${sc(st)}">${st}${t.some(over) ? ` · ${t.filter(over).length} overdue` : ''}</span><span class="mut" title="${esc(nextM(i.id))}">Next: ${esc(nextM(i.id))}</span></div><button class="p icopen" onclick="event.stopPropagation();location.hash='init/${i.id}'">Open initiative</button></div></div>`;
+    ],
+    sps = sp.slice(0, 3).join(' · ') + (sp.length > 3 ? ` +${sp.length - 3}` : '');
+  return `<a class="itr" style="--c:${c}" href="#init/${i.id}"><span class="ico">${ic}</span><span class="itn"><b>${esc(i.n)}</b>${sp.length ? `<small>${esc(sps)}</small>` : ''}</span><span class="avs">${i.lead.map(av).join('')}${supOf(i)
+    .map((n) => av(n).replace('class="av"', 'class="av sup"'))
+    .join('')}</span><span class="itp">${bar(pct(t), c)}<b>${t.filter(done).length}/${t.length}</b></span><span class="itx">${
+    nx ? `<span>${esc(nx.n)}</span><small${over(nx) ? ' class="late"' : ''}>${esc(nx.due ? sdate(nx.due) : nx.when || 'TBC')}${no ? ` · ${no} overdue` : ''}</small>` : '<span class="mut">All tasks completed</span>'
+  }</span><span class="dst d-${sc(st)}">${st}</span></a>`;
 };
-function icGo(e, id) {
-  const c = e.currentTarget;
-  if (matchMedia('(max-width:820px)').matches) {
-    if (!e.target.closest('.ich')) return;
-    const o = c.classList.toggle('open'),
-      b = c.querySelector('.icx');
-    b.setAttribute('aria-expanded', o);
-    b.setAttribute('aria-label', o ? 'Hide details' : 'Show details');
-  } else location.hash = 'init/' + id;
-}
 // At-risk initiatives first, finished ones last.
 const IRANK = { 'At Risk': 0, 'In Progress': 1, 'Not Started': 2, Completed: 3 };
 const inits = () =>
-  `<div class="hd"><h2>Initiative Tracker</h2><button class="p" onclick="initForm()">+ Add initiative</button></div><div class="grid g3">${INITS.slice()
+  `<div class="hd"><h2>Initiative Tracker</h2><button class="p" onclick="initForm()">+ Add initiative</button></div><div class="card np itb"><div class="itr ith" aria-hidden="true"><span></span><span>Initiative</span><span>Team</span><span>Progress</span><span>Next step</span><span>Status</span></div>${INITS.slice()
     .sort((a, b) => IRANK[istat(a.id)] - IRANK[istat(b.id)])
     .map(icard)
     .join('')}</div>`;
