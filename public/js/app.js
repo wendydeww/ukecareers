@@ -1450,7 +1450,6 @@ function availForm(id) {
       if (r.type !== 'Others') r.oth = '';
       if (!r.who || !r.start) return say('Name and start date are required'), false;
       if (r.end && r.end < r.start) return say('End date is before start date'), false;
-      const i = S.avail.findIndex((x) => x.id === r.id);
       save('avail', r);
     },
     id ? () => del('avail', id) : 0,
