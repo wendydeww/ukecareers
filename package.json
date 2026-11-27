@@ -1,0 +1,16 @@
+{
+  "name": "ukecareers-tracker",
+  "private": true,
+  "description": "UKECareers 2026/27 Operations Tracker: a static site backed by Supabase.",
+  "scripts": {
+    "dev": "python3 -m http.server 3000 -d public",
+    "check": "node scripts/check.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "prettier": "3.3.3"
+  }
+}
