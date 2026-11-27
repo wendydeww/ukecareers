@@ -14,6 +14,7 @@ const REN = {
   'Career Compass – Consulting': 'Career Compass: Legal & Consulting Day',
   'Career Compass – STEM': 'Career Compass: Engineering & Technology Day',
   'Financial Literacy Programme (FinLit)': 'Financial Literacy (FinLit) 2027',
+  'Pending External Response': 'Pending QC',
 };
 const rn = (v) =>
   Array.isArray(v)

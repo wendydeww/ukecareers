@@ -170,7 +170,10 @@ const qcOn = (t) => (t.links || []).filter((l) => l.qc && l.qc.on),
       .filter((l) => l.qc.st === QCS[0])
       .map((l) => l.qc.at || '')
       .sort()[0],
-  waiting = (t) => !done(t) && (inQC(t) || t.st === 'Pending External Response');
+  pendQC = (t) => !done(t) && t.st === 'Pending QC',
+  waiting = (t) => !done(t) && (inQC(t) || pendQC(t)),
+  // Tasks set to Pending QC leave the action item lists and wait in the QC Panel.
+  live = (t) => !done(t) && !pendQC(t);
 const own = (t) => (t.o.length ? esc(t.o.join(', ')) : UNT),
   done = (t) => t.st === 'Completed',
   dueOf = (t) => t.due || pday(t.when),
@@ -192,8 +195,8 @@ const wchip = (t) =>
     ? ''
     : inQC(t)
       ? ` <span class="tag warn" title="Waiting on QC reviewers">In QC since ${fdate(qcSince(t))}</span>`
-      : t.st === 'Pending External Response'
-        ? ' <span class="tag" title="Waiting on an external reply">Awaiting reply</span>'
+      : pendQC(t)
+        ? ` <span class="tag warn" title="Waiting in the QC Panel">In QC since ${fdate(t.qcAt || t.upd)}</span>`
         : qcFix(t)
           ? ' <span class="tag bad" title="QC reviewers asked for changes">Changes requested</span>'
           : over(t)
@@ -202,6 +205,7 @@ const wchip = (t) =>
 function setSt(t, st) {
   if (st === 'Completed' && t.st !== 'Completed') t.doneAt = TODAY;
   if (st !== 'Completed') delete t.doneAt;
+  if (st === 'Pending QC' && t.st !== st) t.qcAt = TODAY;
   t.st = st;
   t.upd = TODAY;
 }
@@ -453,8 +457,8 @@ function render() {
   $('nav').innerHTML =
     `<div class="brand"><img alt="UKECareers" src="assets/img/ukecareers-logo.png"><small>Operations Tracker 2026/27</small></div>` +
     NAV.map(([id, ic, n]) => {
-      const k = id === 'qc' ? qcItems().length : 0;
-      return `<a class="${on === id ? 'on' : ''}" href="#${id}">${ic} ${n}${k ? `<span class="nbg" aria-label="${k} open">${k}</span>` : ''}</a>`;
+      const k = id === 'qc' ? S.tasks.filter(waiting).length : 0;
+      return `<a class="${on === id ? 'on' : ''}" href="#${id}">${ic} ${n}${k ? `<span class="nbg" title="${k} action item${k === 1 ? '' : 's'} pending QC" aria-label="${k} pending QC">${k}</span>` : ''}</a>`;
     }).join('') +
     `<div class="nb"><span class="nb-db">${DB ? 'Shared live database' : 'Local-only mode'}</span><div><button onclick="exp('json')">Export</button><button onclick="exp('csv')">Tasks CSV</button></div></div>`;
   const P =
@@ -685,9 +689,9 @@ function spTable(l) {
 }
 function dash() {
   const out = S.tasks.filter((t) => !done(t)).sort(urg),
-    nqc = out.filter(inQC).length,
+    nqc = out.filter(waiting).length,
     spw = spItems('').filter((x) => x.due && days(x.due) <= 7);
-  return `<section class="welcome"><div><h1>Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}${ME ? ', ' + esc(ME) : ''}!</h1><p>${out.length} tasks in motion across ${INITS.length} initiatives${nqc ? `, ${nqc} waiting on QC` : ''}. Here’s where everyone stands.</p></div><p class="welcome-date">${fdate(TODAY)}<br>Careers Office 2026/27</p></section><div class="tiles"><div class="tl t1"><b>${pct(S.tasks)}%</b><span>Overall progress</span></div><div class="tl t2"><b>${S.tasks.filter(done).length}</b><span>Completed</span></div><div class="tl t3"><b>${S.tasks.filter(soon).length}</b><span>Due this week</span></div><div class="tl t4"><b>${S.tasks.filter(over).length}</b><span>Overdue${nqc ? ` · ${nqc} paused in QC` : ''}</span></div></div><div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${out.length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('')">Show completed</button><button class="p" onclick="edit('','','')">+ Add item</button></span></div><div class="card np">${ttable(out, 1, 1, 'Nothing outstanding.')}</div>${
+  return `<section class="welcome"><div><h1>Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}${ME ? ', ' + esc(ME) : ''}!</h1><p>${out.length} tasks in motion across ${INITS.length} initiatives${nqc ? `, ${nqc} waiting on QC` : ''}. Here’s where everyone stands.</p></div><p class="welcome-date">${fdate(TODAY)}<br>Careers Office 2026/27</p></section><div class="tiles"><div class="tl t1"><b>${pct(S.tasks)}%</b><span>Overall progress</span></div><div class="tl t2"><b>${S.tasks.filter(done).length}</b><span>Completed</span></div><div class="tl t3"><b>${S.tasks.filter(soon).length}</b><span>Due this week</span></div><div class="tl t4"><b>${S.tasks.filter(over).length}</b><span>Overdue${nqc ? ` · ${nqc} paused in QC` : ''}</span></div></div><div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${out.filter(live).length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('')">Show completed</button><button class="p" onclick="edit('','','')">+ Add item</button></span></div><div class="card np">${ttable(out.filter(live), 1, 1, 'Nothing outstanding.')}</div>${
     spw.length
       ? `<div class="sec" style="align-items:center"><span>Sponsor follow-ups due this week <span class="sec-n">${spw.length}</span></span></div><div class="card np">${spTable(spw)}</div>`
       : ''
@@ -749,8 +753,8 @@ function initPage(id) {
    .filter((x) => !sps.some((s) => s.n === x))
    .map((x) => `<span class="tag">${esc(x)}</span>`)
    .join('')}${sps.length || (i.xs || []).length ? '' : '—'}</div></div></div>
- <div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${l.filter((x) => !done(x)).length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('','${id}')">Show completed</button><button class="p" onclick="edit('','${id}')">+ Add item</button></span></div><div class="card np">${ttable(
-   l.filter((x) => !done(x)),
+ <div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${l.filter(live).length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('','${id}')">Show completed</button><button class="p" onclick="edit('','${id}')">+ Add item</button></span></div><div class="card np">${ttable(
+   l.filter(live),
    0,
    true,
    l.length ? 'All tasks completed.' : 'No tasks yet.',
@@ -766,7 +770,7 @@ const sdate = (d) =>
 const wsub = (t) => {
   if (done(t)) return '';
   if (inQC(t)) return `<small class="tw">In QC since ${sdate(qcSince(t))}</small>`;
-  if (t.st === 'Pending External Response') return '<small class="tw">Awaiting reply</small>';
+  if (pendQC(t)) return `<small class="tw">In QC since ${sdate(t.qcAt || t.upd || TODAY)}</small>`;
   if (qcFix(t)) return '<small class="tw late">Changes requested</small>';
   if (over(t)) {
     const n = -days(dueOf(t));
@@ -925,8 +929,8 @@ function mePage(n) {
    .join('')}</div>
  ${mine.length ? `<div class="sec" style="align-items:center"><span>My Sponsors <span class="sec-n">${mine.length}</span></span></div><div class="grid g4 hs4" style="margin-bottom:18px">${sp.map((x) => `<div class="sc ${tcls(x.tier)}" onclick="location.hash='sp/${x.id}'"><div class="lg">${logo(x)}</div><b>${esc(x.n)}</b><div><span class="tag ${tcls(x.tier)}">${esc(x.tier)}</span></div></div>`).join('')}${ex ? `<div class="sc tr6" onclick="location.hash='spons'"><div class="lg"><span class="mono">+${ex}</span></div><b>Potential Sponsors</b></div>` : ''}</div>` : ''}
  ${spi.length ? `<div class="sec" style="align-items:center"><span>Sponsor follow-ups & deliverables <span class="sec-n">${spi.length}</span></span></div><div class="card np" style="margin-bottom:18px">${spTable(spi)}</div>` : ''}
- <div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${l.filter((x) => !done(x)).length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('${esc(n).replace(/'/g, '’')}')">Show completed</button><button class="p" onclick="edit('','','${esc(n).replace(/'/g, '’')}')">+ Add item</button></span></div><div class="card np">${ttable(
-   l.filter((x) => !done(x)),
+ <div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${l.filter(live).length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('${esc(n).replace(/'/g, '’')}')">Show completed</button><button class="p" onclick="edit('','','${esc(n).replace(/'/g, '’')}')">+ Add item</button></span></div><div class="card np">${ttable(
+   l.filter(live),
    1,
  )}</div>`;
 }
@@ -954,7 +958,16 @@ function viewLogs(n, ini_) {
       .filter((t) => (!n || t.o.includes(n) || t.s.includes(n)) && (!ini_ || t.i === ini_) && done(t))
       .sort((x, y) => (y.doneAt || y.upd || '').localeCompare(x.doneAt || x.upd || '')),
     d = $('#dlg');
-  d.innerHTML = `<h3 style="margin-top:0">Completed items (${l.length})</h3>${l.length ? `<div class="wrap"><table><tr><th>Task</th><th>Initiative</th><th>Completed</th><th></th></tr>${l.map((t) => `<tr><td><b>${esc(t.n)}</b><div class="mut sm">${esc(t.note || t.d)}</div></td><td>${ichip(t.i)}</td><td style="white-space:nowrap">${t.doneAt || t.upd ? fdate(t.doneAt || t.upd) : '–'}</td><td style="white-space:nowrap"><button class="g" data-ro="${t.id}">Reopen</button></td></tr>`).join('')}</table></div>` : '<div class="mut">No completed items yet.</div>'}<div class="frow"><button class="g" id="lg_x" style="margin-left:auto">Close</button></div>`;
+  d.innerHTML = `<h3 style="margin-top:0">Completed items (${l.length})</h3>${
+    l.length
+      ? `<div class="wrap tk tkd"><table><tr><th>Task</th><th>Assigned</th><th>Completed</th><th></th></tr>${l
+          .map((t) => {
+            const { c, ic } = ci(t.i);
+            return `<tr><td><div class="tnm" title="${esc(t.n)}">${esc(t.n)}</div><div class="tmeta"><span class="tini" style="--c:${c}">${ic}<span>${esc(ini(t.i).n)}</span></span></div></td><td>${towner(t)}</td><td style="white-space:nowrap">${t.doneAt || t.upd ? sdate(t.doneAt || t.upd) : '–'}</td><td class="tact"><button class="g" data-ro="${t.id}">Reopen</button></td></tr>`;
+          })
+          .join('')}</table></div>`
+      : '<div class="mut">No completed items yet.</div>'
+  }<div class="frow"><button class="g" id="lg_x" style="margin-left:auto">Close</button></div>`;
   $('#lg_x').onclick = () => d.close();
   d.querySelectorAll('[data-ro]').forEach(
     (b) =>
@@ -1353,7 +1366,7 @@ function spPage(id) {
            .filter((e) => e.d < TODAY)
            .map((e) => fdate(e.d))
            .join(', ') || '—'
-       }</div><div class="lab">Outstanding action items</div>${fu.map((e) => `<label class="sm" style="display:block"><input type="checkbox" onchange="flDone('${s.id}','${e.id}',this.checked)"> <span class="${fc(e.nd)}">${fdate(e.nd)}</span>: ${pjoin(e.nr)}, ${esc(e.com || e.sum)}</label>`).join('') || '<div class="mut sm">None</div>'}`
+       }</div><div class="lab">Outstanding action items</div>${fu.map((e) => `<label class="sm fu1" title="${esc(e.com || e.sum)}"><input type="checkbox" onchange="flDone('${s.id}','${e.id}',this.checked)"> <span class="${fc(e.nd)}">${fdate(e.nd)}</span>: ${pjoin(e.nr)}, ${esc(e.com || e.sum)}</label>`).join('') || '<div class="mut sm">None</div>'}`
  }</div></div>
  <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Initiative engagements</h3><button onclick="engForm('${s.id}')">+ Add engagement</button></div><div class="mut sm" style="margin:4px 0 10px">Listed engagements are potential areas of interest, not confirmed commitments.</div>${
    s.eng
@@ -1988,6 +2001,28 @@ function qcNote(tid, ix) {
   d.showModal();
   $('#qcn').focus();
 }
+// Action items whose status is Pending QC: reviewers pass them (completed) or send them back (In Progress).
+const QCT = ['Pending QC', 'Changes requested', 'Pass'];
+function qcTask(id, v) {
+  const t = S.tasks.find((x) => x.id === id);
+  if (!t || v === QCT[0]) return;
+  if (v === 'Pass') return markDone(id);
+  setSt(t, 'In Progress');
+  save('tasks', t);
+  logIt('QC requested changes on “' + t.n + '”', t.id);
+  say('Sent back to ' + (t.o.join(', ') || 'the owner'));
+  render();
+}
+function qcTasks() {
+  const L = S.tasks.filter(pendQC).sort((a, b) => String(a.qcAt || a.upd).localeCompare(String(b.qcAt || b.upd)));
+  if (!L.length) return '';
+  const rows = L.map((t) => {
+    const at = t.qcAt || t.upd,
+      late = at && -days(at) > QC_DAYS;
+    return `<tr class="click" onclick="viewItem('${t.id}')"><td><b>${esc(t.n)}</b><div class="mut sm">${esc(t.note || t.d)}</div></td><td>${t.i ? ichip(t.i) : ''}</td><td>${own(t)}</td><td class="sm" style="white-space:nowrap">${at ? fdate(at) : '—'}${late ? ` <span class="tag bad" title="Past the ${QC_DAYS}-day QC turnaround">${-days(at)} days</span>` : ''}</td><td><select class="ss warn" aria-label="QC decision" onclick="event.stopPropagation()" onchange="qcTask('${t.id}',this.value)">${QCT.map((x) => `<option>${x}</option>`).join('')}</select></td></tr>`;
+  }).join('');
+  return `<div class="sec"><span>Action items pending QC <span class="sec-n">${L.length}</span></span></div><div class="card np"><div class="wrap tt"><table><tr><th>Action Item</th><th>Initiative</th><th>Owner(s)</th><th>In QC since</th><th>QC Decision</th></tr>${rows}</table></div></div>`;
+}
 function qcPage() {
   const o = { [QCS[0]]: 0, [QCS[1]]: 1 },
     L = qcItems().sort(
@@ -2000,9 +2035,9 @@ function qcPage() {
     return `<tr class="click" onclick="${sa ? `viewLink('','${t.id.slice(1)}')` : `viewItem('${t.id}')`}" data-q="${esc([lkName(l), t.n, (t.o || []).join(' '), q.note || '', q.st, ini(t.i) ? ini(t.i).n : ''].join(' ').toLowerCase())}" data-qs="${q.st === QCS[1] ? 'u' : 'p'}"><td><a class="l" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"><b>${esc(lkName(l))}</b></a></td><td>${esc(t.n)}</td><td>${t.i ? ichip(t.i) : ''}</td><td>${esc((t.o || []).join(', ')) || '<span class="mut">Unassigned</span>'}</td><td><select class="ss ${qcCls(q.st)}" data-qc="${t.id}|${ix}" aria-label="QC status" onclick="event.stopPropagation()">${QCS.map((s) => `<option ${s === q.st ? 'selected' : ''}>${s}</option>`).join('')}</select></td><td>${esc(q.note || '').replace(/\n/g, '<br>') || '<span class="mut">—</span>'}</td><td class="sm mut" style="white-space:nowrap">${q.by ? esc(q.by) + ' · ' : ''}${fdate(q.at)}${q.st === QCS[0] && q.at && -days(q.at) > QC_DAYS ? ` <span class="tag bad" title="Past the ${QC_DAYS}-day QC turnaround">${-days(q.at)} days</span>` : ''}</td></tr>`;
   }).join('');
   return `<div class="hd"><h2>QC Panel</h2></div>
- <p class="mut" style="margin-bottom:var(--space-md)">Documents flagged for QC. While a document is Pending QC its task’s deadline is paused, and anything older than ${QC_DAYS} days is flagged here. Click the link to open the document. Click the row to view details.</p>
- <div class="card" style="padding:0"><div class="tfb"><input type="search" class="tq" placeholder="Search documents, action items, owners…" aria-label="Search QC list"><select class="tf" data-k="qs" aria-label="Filter by QC status"><option value="">All open (${L.length})</option><option value="p">Pending QC (${c(QCS[0])})</option><option value="u">Reviewed – update (${c(QCS[1])})</option></select><span class="tcnt mut sm"></span></div>
- ${L.length ? `<div class="wrap tt"><table><tr><th>Document</th><th>Action Item</th><th>Initiative</th><th>Owner(s)</th><th>QC Status</th><th>Reviewer Note</th><th>Last Change</th></tr>${rows}</table></div><div class="tmiss mut" hidden style="padding:var(--space-md)">No documents match.</div>` : `<div class="mut" style="padding:var(--space-md)">Nothing is waiting for QC.</div>`}</div>`;
+ <p class="mut" style="margin-bottom:var(--space-md)">Action items set to Pending QC, and documents flagged for QC. While something is waiting here its deadline is paused, and anything older than ${QC_DAYS} days is flagged. Pass completes the action item; Changes requested sends it back to the owner.</p>
+ ${qcTasks()}<div class="sec"><span>Documents <span class="sec-n">${L.length}</span></span></div><div class="card" style="padding:0"><div class="tfb"><input type="search" class="tq" placeholder="Search documents, action items, owners…" aria-label="Search QC list"><select class="tf" data-k="qs" aria-label="Filter by QC status"><option value="">All open (${L.length})</option><option value="p">Pending QC (${c(QCS[0])})</option><option value="u">Reviewed – update (${c(QCS[1])})</option></select><span class="tcnt mut sm"></span></div>
+ ${L.length ? `<div class="wrap tt"><table><tr><th>Document</th><th>Action Item</th><th>Initiative</th><th>Owner(s)</th><th>QC Status</th><th>Reviewer Note</th><th>Last Change</th></tr>${rows}</table></div><div class="tmiss mut" hidden style="padding:var(--space-md)">No documents match.</div>` : `<div class="mut" style="padding:var(--space-md)">No documents are waiting for QC.</div>`}</div>`;
 }
 /* unsaved-changes guard: block exit from any form with edits, scroll to Save and pulse it */
 (function () {
@@ -2155,6 +2190,7 @@ function saveT(id, isNew, fin) {
   }
   if (!o.due) o.due = pday(o.when);
   if (o.st === 'Completed') o.doneAt = (prev && prev.st === 'Completed' && prev.doneAt) || TODAY;
+  if (o.st === 'Pending QC') o.qcAt = (prev && prev.st === 'Pending QC' && prev.qcAt) || TODAY;
   qcLogDiff(prev, o.links, o.n, o.id);
   save('tasks', o);
   logIt((isNew ? 'added task “' : 'updated “') + o.n + '”' + (fin ? ' (completed)' : ''), o.id);

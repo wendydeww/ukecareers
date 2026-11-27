@@ -1,6 +1,6 @@
 /* Shared enums and the team roster. */
 const UN = 'Unassigned – Requires Allocation',
-  ST = ['Not Started', 'In Progress', 'Pending External Response', 'Blocked', 'Completed'],
+  ST = ['Not Started', 'In Progress', 'Pending QC', 'Blocked', 'Completed'],
   PR = ['High', 'Medium', 'Low'];
 // People fields are arrays; older records hold strings like "Wendy & Ashton" or "Adam, Sofea".
 const ppl = (v) => (Array.isArray(v) ? v : String(v || '').split(/\s*(?:,|&)\s*/)).filter(Boolean);

@@ -2796,6 +2796,15 @@ input[type='date']::-webkit-date-and-time-value {
   width: 60%;
   height: 60%;
 }
+.fu1 {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.grid > .card {
+  min-width: 0;
+}
 .tw {
   display: block;
   font-size: 12px;
@@ -2852,6 +2861,12 @@ input[type='date']::-webkit-date-and-time-value {
   .tfb select {
     border-color: transparent;
     background-color: var(--color-paper-2);
+  }
+  .tkd th:nth-child(3) {
+    width: 110px;
+  }
+  .tkd th:nth-child(4) {
+    width: 96px;
   }
   .tact {
     white-space: nowrap;
