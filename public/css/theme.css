@@ -224,7 +224,6 @@ a.back .i {
 .tile b,
 .ring b,
 .sec-n,
-.aid,
 .ir b,
 .pr-p b,
 .dc b {
@@ -233,8 +232,7 @@ a.back .i {
 }
 
 /* section heads */
-.sec,
-.tband {
+.sec {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -253,16 +251,9 @@ a.back .i {
   letter-spacing: 0;
   color: var(--color-muted);
 }
-.tband {
-  justify-content: flex-start;
-}
-.tband:first-of-type {
-  margin-top: 0;
-}
 
 /* ---------- surfaces: cotton stock ---------- */
 .card,
-.ail,
 .ic,
 .sc,
 .team,
@@ -658,83 +649,6 @@ a.tag:hover {
 }
 
 /* the ledger */
-.ail {
-  overflow: hidden;
-}
-.ai {
-  display: flex;
-  gap: var(--space-md);
-  align-items: center;
-  padding: var(--space-sm) var(--space-lg);
-  border-bottom: 1px solid var(--color-rule);
-  cursor: pointer;
-  transition: background-color var(--dur-micro) var(--ease-out);
-}
-.ai:last-child {
-  border-bottom: 0;
-}
-.ai:hover {
-  background: var(--color-paper);
-}
-.aic {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-input);
-  display: grid;
-  place-items: center;
-  flex: none;
-  color: var(--c);
-}
-.aic .i {
-  width: 16px;
-  height: 16px;
-}
-.aim {
-  flex: 1;
-  min-width: 0;
-}
-.aim > b {
-  font-weight: 500;
-}
-.ai-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-sm);
-  margin-top: var(--space-3xs);
-}
-.ai-in {
-  font-weight: 600;
-}
-.aid {
-  flex: 0 0 190px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-.aid .lab {
-  margin: 0;
-  font-family: var(--font-body);
-  font-size: 12px;
-  font-weight: 400;
-}
-.aid .tag {
-  font-family: var(--font-body);
-  margin-left: var(--space-2xs);
-}
-.aio {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  flex: none;
-}
-.ail .aio {
-  flex: 0 0 320px;
-  width: 320px;
-  justify-content: flex-end;
-}
-.aio .g {
-  --ctl: 32px;
-  white-space: nowrap;
-}
 .empty {
   padding: var(--space-lg);
   color: var(--color-muted);
@@ -844,6 +758,36 @@ a.tag:hover {
 }
 .icb {
   padding: var(--space-xs) var(--space-lg) var(--space-md);
+}
+/* cards in a row line up: progress + next step sit at the bottom, next step clamped to 2 lines */
+@media (min-width: 821px) {
+  .g3 > .ic {
+    display: flex;
+    flex-direction: column;
+  }
+  .g3 > .ic > .icb {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+}
+.icp {
+  margin-top: auto;
+  padding-top: var(--space-sm);
+}
+.icn {
+  margin-top: var(--space-xs);
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
+.icn .tag {
+  flex: none;
+}
+.icn .mut {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .icx,
 .icopen {
@@ -1377,21 +1321,6 @@ dialog input[type='checkbox'] {
 tr[hidden] {
   display: none !important;
 }
-.ailw {
-  background: var(--color-cotton);
-  border-radius: var(--radius-stock);
-  box-shadow: var(--stock);
-  overflow: hidden;
-}
-.ailw .ail {
-  box-shadow: none;
-  border-radius: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.ailw .ai:last-child {
-  border-bottom: 0;
-}
 [data-q][hidden] {
   display: none !important;
 }
@@ -1594,9 +1523,12 @@ dialog .lkq .qcn {
 .lkn label.qcb {
   white-space: nowrap;
 }
-.team .tt {
-  overflow-y: auto;
-  overscroll-behavior: contain;
+.tcut {
+  display: none !important;
+}
+button.tmore {
+  display: block;
+  margin: var(--space-xs) auto var(--space-sm);
 }
 
 /* =====================================================================
@@ -1605,7 +1537,6 @@ dialog .lkq .qcn {
    ===================================================================== */
 .nav-x,
 .rtg,
-.atg,
 .rsum,
 .tfb-btn,
 .tfb-chips,
@@ -1618,6 +1549,16 @@ dialog .lkq .qcn {
 }
 button.ib .bl {
   display: none;
+}
+@media (min-width: 821px) {
+  /* primary "+ Add …" buttons keep their label on desktop */
+  button.ib.p .bl {
+    display: inline;
+  }
+  button.ib.p {
+    gap: var(--space-xs);
+    padding: 0 var(--space-md) 0 var(--space-sm);
+  }
 }
 button.ib,
 button[data-ic] {
@@ -1654,7 +1595,6 @@ button.ibx > .ibi {
 }
 button,
 a,
-.ai,
 .ic,
 .sc,
 tr.click,
@@ -1690,11 +1630,9 @@ label {
   .sc:active {
     box-shadow: var(--stock-lift);
   }
-  .ai:hover,
   tr:has(td):not(.tnone):hover {
     background: transparent;
   }
-  .ai:active,
   tr.click:active {
     background: var(--color-paper-2);
   }
@@ -1933,9 +1871,6 @@ label {
   .sec button {
     --ctl: 40px;
   }
-  .tband {
-    font-size: var(--text-md);
-  }
 
   /* dashboard */
   .tiles {
@@ -1948,127 +1883,8 @@ label {
   .tl b {
     font-size: var(--text-2xl);
   }
-  .ai {
-    flex-wrap: wrap;
-    gap: var(--space-xs) var(--space-sm);
-    padding: var(--space-sm) var(--space-md);
-  }
-  .aic,
-  .aio .avs,
-  .aio .tag.un {
-    display: none;
-  }
-  .ai {
-    position: relative;
-  }
-  .ail .aio,
-  .aio {
-    display: contents;
-  }
   /* status: no chip; a colored flag in the top-left corner instead */
-  .aio .tag {
-    display: none;
-  }
-  .ai.open .aio .tag:not(.un) {
-    display: inline-block;
-  }
-  .ai {
-    --sf: var(--color-muted);
-    padding-left: calc(var(--space-md) + 4px);
-  }
-  .ai::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 8px;
-    height: 32px;
-    border-radius: 0 0 var(--radius-input) 0;
-    background: var(--sf);
-  }
-  .ai[data-fs='Not Started'] {
-    --sf: #7c3aed;
-  }
-  .ai[data-fs='In Progress'] {
-    --sf: #2563eb;
-  }
-  .ai[data-fs='Pending External Response'] {
-    --sf: #f59e0b;
-  }
-  .ai[data-fs='Blocked'] {
-    --sf: #e11d48;
-  }
-  .ai[data-fs='Completed'] {
-    --sf: #16a34a;
-  }
-  .ai[data-fs='At Risk'] {
-    --sf: #ea580c;
-  }
   /* collapsed by default: title only; chevron reveals the rest */
-  .aid,
-  .ai-meta {
-    display: none;
-  }
-  .ai.open .aid {
-    display: block;
-  }
-  .ai.open .ai-meta {
-    display: flex;
-  }
-  .aim {
-    order: 1;
-    flex: 1 1 100%;
-    min-width: 0;
-    padding-right: 96px;
-  }
-  .aim > b {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ai.open .aim > b {
-    white-space: normal;
-    overflow: visible;
-    overflow-wrap: anywhere;
-  }
-  .aid {
-    order: 3;
-    flex: 0 0 100%;
-  }
-  .aio .g {
-    position: absolute;
-    top: var(--space-xs);
-    right: var(--space-sm);
-    order: 4;
-    --ctl: 40px;
-  }
-  .aio .g:not(.atg) {
-    width: 40px;
-    padding: 0;
-    display: grid;
-    place-items: center;
-    font-size: 0;
-  }
-  .aio .g:not(.atg) .i {
-    width: 20px;
-    height: 20px;
-  }
-  .aio .g.atg {
-    display: grid;
-    place-items: center;
-    right: calc(var(--space-sm) + 44px);
-    padding: 0;
-    color: var(--color-muted);
-  }
-  .aio .g.atg .i {
-    width: 20px;
-    height: 20px;
-    transition: transform var(--dur-short) var(--ease-out);
-  }
-  .ai.open .atg .i {
-    transform: rotate(180deg);
-  }
   .pr {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-xs);
@@ -2118,15 +1934,16 @@ label {
     order: 1;
     flex: 1 1 0 !important;
     min-width: 0;
-    overflow-x: auto;
-    white-space: nowrap;
-    scrollbar-width: none;
   }
-  .ban > div:not(.row)::-webkit-scrollbar {
+  /* the page title is already in the app bar */
+  .hd > h2 {
     display: none;
   }
-  .ban > div:not(.row) h2 {
-    white-space: nowrap;
+  .hd {
+    justify-content: flex-end;
+  }
+  .hd:not(:has(> :not(h2))) {
+    display: none;
   }
 
   /* filter toolbars: search + filter button; filters live in a fold-out panel, active ones show as chips */
@@ -2631,28 +2448,14 @@ label {
   }
 }
 
-/* sponsor page: profile + meetings row at 1:2, fixed-width profile fields */
+/* sponsor page: profile + meetings row at 1:2 */
 .grid.sprow {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   align-items: stretch;
 }
-.pfg {
-  display: grid;
-  gap: 0;
-}
-.pfg > div {
-  margin-bottom: var(--space-xs);
-}
-.card .pf {
-  width: 100%;
-  box-sizing: border-box;
-}
 @media (max-width: 760px) {
   .grid.sprow {
     grid-template-columns: minmax(0, 1fr);
-  }
-  main .card .pf {
-    width: 100%;
   }
 }
 
@@ -2712,7 +2515,7 @@ label {
   opacity: 1;
 }
 
-/* initiative action-item rows: same colored status flag + title-only collapsed state as dashboard .ai rows */
+/* mobile task rows: colored status flag on the card corner */
 @media (max-width: 820px) {
   main tr.rc[data-fs] {
     --sf: var(--color-muted);
@@ -2747,14 +2550,11 @@ label {
   main tr.rc[data-fs='At Risk'] {
     --sf: #ea580c;
   }
-  main tr.rc[data-fs]:not(.open) .rsum {
-    display: none;
-  }
   main tr.rc[data-fs]:not(.open) > td:first-child b {
-    display: block;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    -webkit-line-clamp: unset;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
   }
 }
 
@@ -2810,14 +2610,6 @@ button.pinb.on {
 }
 button.pinb.on .i {
   fill: #f5c518;
-}
-
-.tband .tadd {
-  margin-left: auto;
-  padding: 2px 10px;
-  font-size: var(--text-sm, 12px);
-  text-transform: none;
-  letter-spacing: 0;
 }
 
 /* meeting rows: breathing room + consistent control sizing */

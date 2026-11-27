@@ -503,7 +503,7 @@ function secInit() {
     .querySelectorAll('.sec')
     .forEach((h) => {
       const b = h.nextElementSibling;
-      if (h.closest('.gsec') || !b || b.matches('.sec,.tband')) return;
+      if (h.closest('.gsec') || !b || b.matches('.sec')) return;
       const t = h.firstElementChild ? h.firstElementChild.firstChild.textContent.trim() : h.textContent.trim(),
         k = pg + '|' + t;
       let r = h.querySelector(':scope > .row');
@@ -654,11 +654,6 @@ function markDone(id) {
   say('Marked completed: ' + t.n);
   render();
 }
-const arow = (t) => {
-  const { c, ic } = ci(t.i),
-    i = ini(t.i);
-  return `<div class="ai ${over(t) ? 'ov' : ''}" data-q="${esc([t.n, t.note, t.d, t.o.join(' '), i.n, t.i, t.st, t.p].join(' ').toLowerCase())}" data-fs="${esc(t.st)}" data-fp="${esc(t.p)}" data-fo="${esc('|' + t.o.join('|') + '|')}" data-fi="${esc(t.i)}" style="--c:${c}" onclick="viewItem('${t.id}')"><span class="aic" style="background:color-mix(in oklab,${c} 14%,transparent)">${ic}</span><div class="aim"><b>${esc(t.n)}</b><div class="sm mut ai-meta"><span class="ai-in" style="color:${c}">${esc(i.n)}</span>${t.o.length ? `<span>${esc(t.o.join(', '))}</span>` : ''}</div></div><div class="aid ${over(t) ? 'redt' : soon(t) ? 'soont' : ''}"><span class="lab">Deadline</span>${dlt(t)}${wchip(t)}</div><div class="aio">${t.o.length ? `<span class="avs">${t.o.slice(0, 4).map(av).join('')}</span>` : UNT}<span class="tag ${sc(t.st)}">${t.st}</span><button type="button" class="g atg" aria-expanded="false" aria-label="Show details" onclick="event.stopPropagation();const a=this.closest('.ai'),o=a.classList.toggle('open');this.setAttribute('aria-expanded',o);this.setAttribute('aria-label',o?'Hide details':'Show details')">${I('<path d="M6 9l6 6 6-6"/>')}</button><button class="g" title="Mark as completed" onclick="event.stopPropagation();markDone('${t.id}')">${I('<path d="M5 12.5l4.5 4.5L19 7"/>')}Done</button></div></div>`;
-};
 /* Sponsor follow-ups (discussion log "next follow-up") and open deliverables, as work items for their people. */
 function spItems(n) {
   return S.sponsors
@@ -690,10 +685,9 @@ function spTable(l) {
 }
 function dash() {
   const out = S.tasks.filter((t) => !done(t)).sort(urg),
-    top = out,
     nqc = out.filter(inQC).length,
     spw = spItems('').filter((x) => x.due && days(x.due) <= 7);
-  return `<section class="welcome"><div><h1>Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}${ME ? ', ' + esc(ME) : ''}!</h1><p>${out.length} tasks in motion across ${INITS.length} initiatives${nqc ? `, ${nqc} waiting on QC` : ''}. Here’s where everyone stands.</p></div><p class="welcome-date">${fdate(TODAY)}<br>Careers Office 2026/27</p></section><div class="tiles"><div class="tl t1"><b>${pct(S.tasks)}%</b><span>Overall progress</span></div><div class="tl t2"><b>${S.tasks.filter(done).length}</b><span>Completed</span></div><div class="tl t3"><b>${S.tasks.filter(soon).length}</b><span>Due this week</span></div><div class="tl t4"><b>${S.tasks.filter(over).length}</b><span>Overdue${nqc ? ` · ${nqc} paused in QC` : ''}</span></div></div><div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${out.length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('')">Completed</button><button class="p" onclick="edit('','','')">+ Add item</button></span></div><div class="ailw">${tfbar(out, 1, 1)}<div class="ail tt">${top.map(arow).join('') || '<div class="empty">Nothing outstanding.</div>'}<div class="empty tmiss" hidden>No action items match your filters.</div></div></div>${
+  return `<section class="welcome"><div><h1>Good ${new Date().getHours() < 12 ? 'morning' : new Date().getHours() < 18 ? 'afternoon' : 'evening'}${ME ? ', ' + esc(ME) : ''}!</h1><p>${out.length} tasks in motion across ${INITS.length} initiatives${nqc ? `, ${nqc} waiting on QC` : ''}. Here’s where everyone stands.</p></div><p class="welcome-date">${fdate(TODAY)}<br>Careers Office 2026/27</p></section><div class="tiles"><div class="tl t1"><b>${pct(S.tasks)}%</b><span>Overall progress</span></div><div class="tl t2"><b>${S.tasks.filter(done).length}</b><span>Completed</span></div><div class="tl t3"><b>${S.tasks.filter(soon).length}</b><span>Due this week</span></div><div class="tl t4"><b>${S.tasks.filter(over).length}</b><span>Overdue${nqc ? ` · ${nqc} paused in QC` : ''}</span></div></div><div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${out.length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('')">Show completed</button><button class="p" onclick="edit('','','')">+ Add item</button></span></div><div class="card np">${ttable(out, 1, 1, 'Nothing outstanding.')}</div>${
     spw.length
       ? `<div class="sec" style="align-items:center"><span>Sponsor follow-ups due this week <span class="sec-n">${spw.length}</span></span></div><div class="card np">${spTable(spw)}</div>`
       : ''
@@ -719,7 +713,7 @@ const icard = (i) => {
           .join('')}${sup.length > 6 ? `<span class="tag">+${sup.length - 6}</span>` : ''}</div>`
       : ''
   }
- <div class="row" style="margin-top:12px"><div style="flex:1">${bar(p, c)}</div><b style="color:${c}">${p}%</b></div><div class="mut sm" style="margin-top:8px">Next: ${esc(nextM(i.id))}</div><button class="p icopen" onclick="event.stopPropagation();location.hash='init/${i.id}'">Open initiative</button></div></div>`;
+ <div class="row icp"><div style="flex:1">${bar(p, c)}</div><b style="color:${c}">${p}%</b></div><div class="row sm icn">${t.some(over) ? `<span class="tag bad">${t.filter(over).length} overdue</span>` : ''}<span class="mut" title="${esc(nextM(i.id))}">Next: ${esc(nextM(i.id))}</span></div><button class="p icopen" onclick="event.stopPropagation();location.hash='init/${i.id}'">Open initiative</button></div></div>`;
 };
 function icGo(e, id) {
   const c = e.currentTarget;
@@ -749,9 +743,11 @@ function initPage(id) {
    .filter((x) => !sps.some((s) => s.n === x))
    .map((x) => `<span class="tag">${esc(x)}</span>`)
    .join('')}${sps.length || (i.xs || []).length ? '' : '—'}</div></div></div>
- <div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${l.filter((x) => !done(x)).length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('','${id}')">Completed</button><button class="p" onclick="edit('','${id}')">+ Add item</button></span></div><div class="card np">${ttable(
+ <div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${l.filter((x) => !done(x)).length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('','${id}')">Show completed</button><button class="p" onclick="edit('','${id}')">+ Add item</button></span></div><div class="card np">${ttable(
    l.filter((x) => !done(x)),
    0,
+   true,
+   l.length ? 'All tasks completed.' : 'No tasks yet.',
  )}</div>`;
 }
 const trow = (t, full) =>
@@ -763,15 +759,15 @@ const tfbar = (l, ini_, own_) => {
     ins = [...new Set(l.map((t) => t.i))];
   return `<div class="tfb"><input type="search" class="tq" placeholder="Search tasks…" aria-label="Search tasks"><select class="tf" data-k="fs" aria-label="Filter by status">${opt(ST, 'All statuses')}</select><select class="tf" data-k="fp" aria-label="Filter by priority">${opt(['High', 'Medium', 'Low'], 'All priorities')}</select>${ini_ ? `<select class="tf" data-k="fi" aria-label="Filter by initiative">${opt(ins, 'All initiatives')}</select>` : ''}${own_ ? `<select class="tf" data-k="fo" aria-label="Filter by assignee">${opt(own, 'All assignees')}</select>` : ''}<label class="tf-od"><input type="checkbox" class="tod"> Overdue only</label><span class="mut sm tcnt"></span></div>`;
 };
-const ttable = (l, full) => {
+const ttable = (l, full, own_ = !full, empty = 'No tasks yet.') => {
   return (
-    tfbar(l, full, !full) +
+    tfbar(l, full, own_) +
     `<div class="wrap tt"><table><tr><th>Task</th>${full ? '<th>Initiative</th>' : ''}<th>Assigned</th><th>Priority</th><th>Deadline</th><th>Status</th><th></th></tr>${
       l
         .slice()
         .sort(urg)
         .map((t) => trow(t, full))
-        .join('') || '<tr class="tnone"><td colspan=7 class="mut">No tasks yet.</td></tr>'
+        .join('') || `<tr class="tnone"><td colspan=7 class="mut">${empty}</td></tr>`
     }<tr class="tnone tmiss" hidden><td colspan=7 class="mut">No tasks match your filters.</td></tr></table></div>`
   );
 };
@@ -798,14 +794,30 @@ function ttFilter(box) {
   box.querySelector('.tcnt').textContent = tot ? `${n} of ${tot}` : '';
   ttFit(box);
 }
+// Long lists show their first TT_N rows and a "Show all" button instead of scrolling inside the page.
+const TT_N = 10,
+  TT_ALL = new Set();
 function ttFit(box) {
   const w = box.querySelector('.tt');
   if (!w) return;
-  w.style.maxHeight = '';
-  const rs = [...w.querySelectorAll('[data-q]:not([hidden])')];
-  const N = matchMedia('(max-width: 820px)').matches && !w.classList.contains('ail') ? 10 : 5;
-  if (rs.length <= N) return;
-  w.style.maxHeight = Math.ceil(rs[N].getBoundingClientRect().top - w.getBoundingClientRect().top + w.scrollTop) + 'px';
+  const all = (location.hash || '#dash') + '|' + [...$('main').querySelectorAll('.tt')].indexOf(w),
+    rs = [...w.querySelectorAll('[data-q]')].filter((r) => !r.hidden),
+    open = TT_ALL.has(all);
+  w.querySelectorAll('.tcut').forEach((r) => r.classList.remove('tcut'));
+  if (!open) rs.slice(TT_N).forEach((r) => r.classList.add('tcut'));
+  let b = w.nextElementSibling && w.nextElementSibling.classList.contains('tmore') ? w.nextElementSibling : null;
+  if (rs.length <= TT_N) return b && b.remove();
+  if (!b) {
+    b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'g tmore';
+    w.after(b);
+  }
+  b.textContent = open ? 'Show fewer' : `Show all ${rs.length}`;
+  b.onclick = () => {
+    open ? TT_ALL.delete(all) : TT_ALL.add(all);
+    ttFit(box);
+  };
 }
 function gdRun(card) {
   const q = card.querySelector('.tq').value.trim().toLowerCase(),
@@ -874,7 +886,7 @@ function mePage(n) {
    .join('')}</div>
  ${mine.length ? `<div class="sec" style="align-items:center"><span>My Sponsors <span class="sec-n">${mine.length}</span></span></div><div class="grid g4 hs4" style="margin-bottom:18px">${sp.map((x) => `<div class="sc ${tcls(x.tier)}" onclick="location.hash='sp/${x.id}'"><div class="lg">${logo(x)}</div><b>${esc(x.n)}</b><div><span class="tag ${tcls(x.tier)}">${esc(x.tier)}</span></div></div>`).join('')}${ex ? `<div class="sc tr6" onclick="location.hash='spons'"><div class="lg"><span class="mono">+${ex}</span></div><b>Potential Sponsors</b></div>` : ''}</div>` : ''}
  ${spi.length ? `<div class="sec" style="align-items:center"><span>Sponsor follow-ups & deliverables <span class="sec-n">${spi.length}</span></span></div><div class="card np" style="margin-bottom:18px">${spTable(spi)}</div>` : ''}
- <div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${l.filter((x) => !done(x)).length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('${esc(n).replace(/'/g, '’')}')">Completed</button><button class="p" onclick="edit('','','${esc(n).replace(/'/g, '’')}')">+ Add item</button></span></div><div class="card np">${ttable(
+ <div class="sec" style="align-items:center"><span>Action Items <span class="sec-n">${l.filter((x) => !done(x)).length}</span></span><span class="row" style="gap:8px"><button class="g" onclick="viewLogs('${esc(n).replace(/'/g, '’')}')">Show completed</button><button class="p" onclick="edit('','','${esc(n).replace(/'/g, '’')}')">+ Add item</button></span></div><div class="card np">${ttable(
    l.filter((x) => !done(x)),
    1,
  )}</div>`;
@@ -929,22 +941,25 @@ function spons() {
       .slice(0, 3)
       .map((e) => `<span class="tag w ev" title="${esc(elbl(e))}">${esc(elbl(e))}</span>`)
       .join('')}${(s.eng || []).length > 3 ? `<span class="tag">+${s.eng.length - 3} more</span>` : ''}</div></div>`;
-  return `<div class="hd"><h2>Sponsor Tracker</h2></div>${TIERS.slice(0, 6)
-    .map((t) => {
-      const l = main.filter((s) => s.tier === t);
-      return `<div class="tband ${tcls(t)}">${esc(t)}<span class="sec-n">${l.length}</span><button class="tadd" onclick="addOrg(${TIERS.indexOf(t)})">+ Add</button></div>${l.length ? `<div class="grid g4" style="margin-bottom:18px">${l.map(card).join('')}</div>` : ''}`;
-    })
-    .join('')}
- <div class="tband tr6">Potential sponsors<span class="sec-n">${oth.length}</span><button class="tadd" onclick="addOrg(6)">+ Add</button></div><div class="grid g4">${oth.map((s) => `<div class="sc tr6" onclick="location.hash='sp/${s.id}'"><div class="row"><div class="lg" style="width:48px;height:48px;margin:0">${logo(s)}</div><div><b>${esc(s.n)}</b><div class="sm mut">PIC: ${esc(s.lia)}</div></div></div></div>`).join('')}</div>`;
+  main.sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier));
+  return `<div class="hd"><h2>Sponsor Tracker</h2><button class="p" onclick="addOrg()">+ Add sponsor</button></div><div class="grid g4">${main.map(card).join('')}</div>
+ <div class="sec"><span>Potential sponsors <span class="sec-n">${oth.length}</span></span></div><div class="grid g4">${oth.map((s) => `<div class="sc tr6" onclick="location.hash='sp/${s.id}'"><div class="row"><div class="lg" style="width:48px;height:48px;margin:0">${logo(s)}</div><div><b>${esc(s.n)}</b><div class="sm mut">PIC: ${esc(s.lia)}</div></div></div></div>`).join('')}</div>`;
 }
-function addOrg(ti = 6) {
-  const tier = TIERS[ti];
-  form('Add sponsor' + (tier ? ' – ' + tier : ''), [['n', 'Organisation name']], { n: '' }, (r) => {
-    if (!r.n.trim()) return say('Name required'), false;
-    const s = { ...mkS(r.n.trim(), r.n.trim(), tier, [], ''), id: 's' + Date.now(), v: 3 };
-    save('sponsors', s);
-    location.hash = 'sp/' + s.id;
-  });
+function addOrg() {
+  form(
+    'Add sponsor',
+    [
+      ['n', 'Organisation name'],
+      ['tier', 'Tier', 'sel', TIERS],
+    ],
+    { n: '', tier: TIERS[6] },
+    (r) => {
+      if (!r.n.trim()) return say('Name required'), false;
+      const s = { ...mkS(r.n.trim(), r.n.trim(), r.tier, [], ''), id: 's' + Date.now(), v: 3 };
+      save('sponsors', s);
+      location.hash = 'sp/' + s.id;
+    },
+  );
 }
 const sget = (id) => S.sponsors.find((x) => x.id === id),
   mut = (id, f) => {
@@ -981,6 +996,22 @@ function dlvSt(id, d, v) {
   x.st = v;
   save('sponsors', s);
   render();
+}
+function orgForm(id) {
+  const s = sget(id);
+  form(
+    'Edit organisation',
+    [
+      ['n', 'Name'],
+      ['tier', 'Tier', 'sel', TIERS],
+      ['lia', 'PIC', 'sel', PEOPLE()],
+    ],
+    s,
+    (r) => {
+      if (!r.n.trim()) return say('Name required'), false;
+      mut(id, (x) => Object.assign(x, { n: r.n.trim(), sh: r.n.trim(), tier: r.tier, lia: r.lia }));
+    },
+  );
 }
 let MFE = '';
 function mfEdit(id) {
@@ -1261,7 +1292,7 @@ function spPage(id) {
     o = (a, v) => a.map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join(''),
     fc = (d) => (d < TODAY ? 'redt' : days(d) <= 7 ? 'warn' : '');
   return `<a class="l back" href="#spons">${I('<path d="M15 18l-6-6 6-6"/>')}Sponsor Tracker</a><div class="sban ${tcls(s.tier)}"><div class="lg">${logo(s)}</div><div style="flex:1"><h2>${esc(s.n)}</h2><span class="tag ${tcls(s.tier)}">${esc(s.tier)}</span> PIC: <b>${esc(s.lia)}</b></div><button class="g" style="color:inherit" onclick="ask('Delete this organisation record?',()=>{del('sponsors','${s.id}');location.hash='spons'})">Delete</button></div>
- <div class="grid sprow"><div class="card"><h3 style="margin-top:0">Organisation profile</h3><div class="pfg"><div><div class="lab">Tier</div><select class="pf" onchange="setF('${s.id}','tier',this.value,1)">${o(TIERS, s.tier)}</select></div><div><div class="lab">PIC</div><select class="pf" onchange="setF('${s.id}','lia',this.value,1)">${o(PEOPLE(), s.lia)}</select></div></div><div class="lab">Name</div><input class="pf" value="${esc(s.n)}" onchange="setF('${s.id}','n',this.value,1)"></div>
+ <div class="grid sprow"><div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Organisation profile</h3><button onclick="orgForm('${s.id}')">Edit</button></div><div class="lab">Name</div><div>${esc(s.n)}</div><div class="lab">Tier</div><div><span class="tag ${tcls(s.tier)}">${esc(s.tier)}</span></div><div class="lab">PIC</div><div>${esc(s.lia) || '—'}</div></div>
  <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Meetings & follow-ups</h3><button onclick="mfEdit('${s.id}')">${MFE === s.id ? 'Done' : 'Edit'}</button></div>${
    MFE === s.id
      ? `${
@@ -1285,7 +1316,7 @@ function spPage(id) {
            .join(', ') || '—'
        }</div><div class="lab">Outstanding action items</div>${fu.map((e) => `<label class="sm" style="display:block"><input type="checkbox" onchange="flDone('${s.id}','${e.id}',this.checked)"> <span class="${fc(e.nd)}">${fdate(e.nd)}</span>: ${pjoin(e.nr)}, ${esc(e.com || e.sum)}</label>`).join('') || '<div class="mut sm">None</div>'}`
  }</div></div>
- <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Initiative engagements</h3><button onclick="engForm('${s.id}')">+ Add</button></div><div class="mut sm" style="margin:4px 0 10px">Listed engagements are potential areas of interest, not confirmed commitments.</div>${
+ <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Initiative engagements</h3><button onclick="engForm('${s.id}')">+ Add engagement</button></div><div class="mut sm" style="margin:4px 0 10px">Listed engagements are potential areas of interest, not confirmed commitments.</div>${
    s.eng
      .map(
        (e) =>

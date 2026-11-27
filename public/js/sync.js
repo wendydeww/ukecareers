@@ -393,7 +393,7 @@
       b.classList.add('ib', 'ibx');
       if (r[1] === 'plus') b.classList.add('p');
       if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', t.replace(/^\+\s*/, ''));
-      b.innerHTML = SV(IC[r[1]]) + '<span class="bl">' + esc(t) + '</span>';
+      b.innerHTML = SV(IC[r[1]]) + '<span class="bl">' + esc(t.replace(/^\+\s*/, '')) + '</span>';
     });
   }
   // columns summarised on the collapsed row (in table order); everything else waits for expand
@@ -430,10 +430,10 @@
             k = ['ok', 'warn', 'bad'].find((x) => sel.classList.contains(x)) || '';
           return o ? '<span class="tag ' + k + '">' + esc(o.text) + '</span>' : '';
         }
-        const tg = c.querySelector('.tag');
-        if (tg) return tg.outerHTML;
-        const t = c.textContent.trim();
-        return t ? '<span' + (c.classList.contains('redt') ? ' class="redt"' : '') + '>' + esc(t) + '</span>' : '';
+        const tg = c.querySelector('.tag'),
+          t = (tg ? c.textContent.replace(tg.textContent, '') : c.textContent).trim(),
+          sp = t ? '<span' + (c.classList.contains('redt') ? ' class="redt"' : '') + '>' + esc(t) + '</span>' : '';
+        return sp + (tg ? tg.outerHTML : '');
       })
       .filter(Boolean)
       .join('');

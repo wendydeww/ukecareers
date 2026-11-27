@@ -116,3 +116,15 @@ test('task history shows logged changes', async ({ page }) => {
   await page.evaluate(() => viewItem('th'));
   await expect(page.locator('#dlg')).toContainText('completed “History test task”');
 });
+
+test('long task lists show 10 rows and a Show all button instead of an inner scroll', async ({ page }) => {
+  const rows = page.locator('main .tt').first().locator('tr[data-q]:visible');
+  await expect(rows).toHaveCount(10);
+  await page
+    .getByRole('button', { name: /^Show all \d+$/ })
+    .first()
+    .click();
+  expect(await rows.count()).toBeGreaterThan(10);
+  await page.getByRole('button', { name: 'Show fewer' }).first().click();
+  await expect(rows).toHaveCount(10);
+});
