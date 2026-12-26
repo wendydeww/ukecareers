@@ -155,7 +155,7 @@
     const b = document.createElement('header');
     b.id = 'bar';
     b.innerHTML =
-      '<button id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b class="bt">UKECareers</b><span id="sync" class="sp warn" role="status"></span><button id="onl" type="button" class="onl" aria-haspopup="dialog"></button>';
+      '<button id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b class="bt">UKECareers</b><button id="bar-srch" type="button" class="g" aria-label="Search tracker" onclick="window.cmdOpen&&cmdOpen()"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg></button><span id="sync" class="sp warn" role="status"></span><button id="onl" type="button" class="onl" aria-haspopup="dialog"></button>';
     document.body.appendChild(b);
     $('#onl').onclick = showOnline;
     const s = document.createElement('div');
@@ -376,7 +376,10 @@
       if (pcRef) pcRef.track({ name: name || 'Guest' }).catch(() => {});
     };
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && navigator.onLine) pullAll();
+      if (document.hidden || !navigator.onLine) return;
+      // Realtime already pushes changes while connected; avoid full-DB pulls on quick tab switches.
+      if (st === 'live' && lastSync && Date.now() - lastSync.getTime() < 30000) return;
+      pullAll();
     });
     return {
       person,

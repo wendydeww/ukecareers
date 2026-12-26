@@ -16,14 +16,31 @@ const REN = {
   'Financial Literacy Programme (FinLit)': 'Financial Literacy (FinLit) 2027',
   'Pending External Response': 'Pending QC',
 };
-const rn = (v) =>
-  Array.isArray(v)
-    ? v.map(rn)
-    : v && typeof v === 'object'
-      ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, rn(x)]))
-      : typeof v === 'string' && REN[v]
-        ? REN[v]
-        : v;
+// Zero-allocation fast path: returns the original array/object reference if no string matched REN.
+function rn(v) {
+  if (typeof v === 'string') return REN[v] || v;
+  if (!v || typeof v !== 'object') return v;
+  if (Array.isArray(v)) {
+    let changed = false;
+    const out = new Array(v.length);
+    for (let i = 0; i < v.length; i++) {
+      const nv = rn(v[i]);
+      out[i] = nv;
+      if (nv !== v[i]) changed = true;
+    }
+    return changed ? out : v;
+  }
+  let changed = false;
+  const keys = Object.keys(v),
+    out = {};
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i],
+      nv = rn(v[k]);
+    out[k] = nv;
+    if (nv !== v[k]) changed = true;
+  }
+  return changed ? out : v;
+}
 function mgG(l) {
   return l
     .map((x) => {

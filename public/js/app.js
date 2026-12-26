@@ -31,6 +31,10 @@ try {
   const l = JSON.parse(localStorage.getItem('ukec_state4'));
   if (l && l.tasks) S = { ...S, ...l };
 } catch (e) {}
+try {
+  const pr = JSON.parse(localStorage.getItem('ukec_profiles'));
+  if (Array.isArray(pr)) S.profiles = pr;
+} catch (e) {}
 if (!S.sponsors || !S.sponsors.some((x) => x.eng)) S.sponsors = BAK.sponsors;
 S.gloss = S.gloss || GLOSS;
 S.avail = S.avail || [];
@@ -73,28 +77,44 @@ const applyInits = () => {
 const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' },
   RE_ESC = /[&<>"]/g,
   esc = (s) => (s == null ? '' : String(s).replace(RE_ESC, (c) => ESC_MAP[c]));
-let _mirrorPending = false;
+const LOG_CAP = 200;
+let _mirrorTimer = null,
+  _profilesDirty = false,
+  _cmdIdx = null;
 const mirror = () => {
-    _mirrorPending = false;
+    if (_mirrorTimer) {
+      clearTimeout(_mirrorTimer);
+      _mirrorTimer = null;
+    }
     try {
-      localStorage.setItem('ukec_state4', JSON.stringify(S));
+      const { profiles, ...rest } = S;
+      localStorage.setItem('ukec_state4', JSON.stringify(rest));
+      if (_profilesDirty) {
+        _profilesDirty = false;
+        localStorage.setItem('ukec_profiles', JSON.stringify(profiles || []));
+      }
     } catch (e) {}
   },
-  mirrorSoon = () => {
-    if (_mirrorPending) return;
-    _mirrorPending = true;
-    queueMicrotask(mirror);
+  mirrorSoon = (k) => {
+    if (k === 'profiles') _profilesDirty = true;
+    if (_mirrorTimer) return;
+    _mirrorTimer = setTimeout(mirror, 300);
   },
   CN = (k) => (k === 'sponsors' ? 'sponsors3' : k);
 window.addEventListener('pagehide', () => {
-  if (_mirrorPending) mirror();
+  if (_mirrorTimer || _profilesDirty) mirror();
 });
 function save(k, o) {
+  _cmdIdx = null;
   if (GONE.delete(k + ':' + o.id)) goneSave();
   const a = S[k],
     ix = a.findIndex((x) => x.id === o.id);
   ix < 0 ? a.push(o) : (a[ix] = o);
-  mirrorSoon();
+  if (k === 'log' && S.log.length > LOG_CAP) {
+    S.log.sort((x, y) => String(y.t || '').localeCompare(String(x.t || '')));
+    S.log.length = LOG_CAP;
+  }
+  mirrorSoon(k);
   DB &&
     DB.collection(CN(k))
       .doc(o.id)
@@ -102,10 +122,11 @@ function save(k, o) {
       .catch(() => say('Could not save to the shared database'));
 }
 function del(k, id) {
+  _cmdIdx = null;
   GONE.add(k + ':' + id);
   goneSave();
   S[k] = S[k].filter((x) => x.id !== id);
-  mirrorSoon();
+  mirrorSoon(k);
   DB &&
     DB.collection(CN(k))
       .doc(id)
@@ -189,9 +210,13 @@ async function boot() {
                 .set(o)
                 .catch(() => {});
           });
+          if (k === 'log' && fx.length > LOG_CAP) {
+            fx.sort((x, y) => String(y.t || '').localeCompare(String(x.t || '')));
+            fx = fx.slice(0, LOG_CAP);
+          }
           S[k] = fx;
           if (k === 'inits') applyInits();
-          mirrorSoon();
+          mirrorSoon(k);
         }
         renderSoon();
       },
@@ -522,13 +547,42 @@ const I = (p) =>
     '<path d="M12 21s-7-5.2-7-11a7 7 0 0114 0c0 5.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
     '<path d="M4 6h16M4 12h16M4 18h10"/>',
   ],
-  ICO = Array.from({ length: 14 }, (_, k) => I(ICP[k % 6])),
-  ICL = Array.from({ length: 14 }, (_, k) => 'var(--in' + (k % 7) + ')');
+  INIT_CATS = {
+    fair: {
+      label: 'Flagship Fair',
+      c: 'var(--in0)',
+      ic: I('<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"/>'),
+    },
+    compass: {
+      label: 'Career Compass',
+      c: 'var(--in1)',
+      ic: I('<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>'),
+    },
+    program: {
+      label: 'Workshop / Challenge',
+      c: 'var(--in2)',
+      ic: I(
+        '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M6 4h12v6a6 6 0 0 1-12 0V4zM9 21h6M12 16v5"/>',
+      ),
+    },
+    corporate: {
+      label: 'Corporate & Regional',
+      c: 'var(--in3)',
+      ic: I('<path d="M12 21s-7-5.2-7-11a7 7 0 0114 0c0 5.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+    },
+    digital: {
+      label: 'Digital & Research',
+      c: 'var(--in4)',
+      ic: I(
+        '<circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 0 0 18M12 3a13 13 0 0 1 0 18"/>',
+      ),
+    },
+  },
+  INIT_CAT_OPTS = Object.entries(INIT_CATS).map(([k, v]) => [k, v.label]);
 const ci = (id) => {
-  const k = INIT_IDX.get(id);
-  return k === undefined
-    ? { c: 'var(--color-muted)', ic: I('<circle cx="12" cy="12" r="3"/>') }
-    : { c: ICL[k % ICL.length], ic: ICO[k % ICO.length] };
+  const it = INIT_MAP.get(id),
+    cat = it && it.cat && INIT_CATS[it.cat];
+  return cat ? { c: cat.c, ic: cat.ic } : { c: 'var(--color-muted)', ic: I('<circle cx="12" cy="12" r="3"/>') };
 };
 const lbl = (i) => i.n;
 // Bars and rings without an initiative colour show how far along they are: red, amber, green.
@@ -592,7 +646,21 @@ const NAV = [
 ];
 const IC_EDIT_SVG = I('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
   IC_DEL_SVG = I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'),
-  IC_ADD_SVG = I('<path d="M12 5v14M5 12h14"/>');
+  IC_ADD_SVG = I('<path d="M12 5v14M5 12h14"/>'),
+  IC_CHEV_SVG = I('<path d="M6 9l6 6 6-6"/>');
+// Compact dropdown menu that groups related "+ Add" actions into one control.
+const addMenu = (label, items, cls = 'p') =>
+  `<details class="add-menu"><summary class="am-btn ${cls}">${IC_ADD_SVG}<span>${esc(label)}</span>${IC_CHEV_SVG}</summary><div class="am-pop">${items
+    .map(
+      ([lbl_, fn]) =>
+        `<button type="button" class="ib am-it" onclick="this.closest('details').open=false;${fn}">${esc(lbl_)}</button>`,
+    )
+    .join('')}</div></details>`;
+document.addEventListener('click', (e) => {
+  document.querySelectorAll('details.add-menu[open]').forEach((m) => {
+    if (!m.contains(e.target)) m.open = false;
+  });
+});
 const _ttRest = new Map();
 let _ttSeq = 0,
   _navBuilt = false,
@@ -608,7 +676,7 @@ function syncNav(on) {
   const nav = $('nav');
   if (!_navBuilt) {
     nav.innerHTML =
-      `<div class="brand"><img alt="UKECareers" src="assets/img/ukecareers-logo.webp" width="168" height="31" fetchpriority="high" decoding="async"><small>Operations Tracker 2026/27</small></div>` +
+      `<div class="brand"><img alt="UKECareers" src="assets/img/ukecareers-logo.webp" width="168" height="31" fetchpriority="high" decoding="async"></div><button type="button" class="nav-srch" onclick="cmdOpen()" aria-label="Search tracker">${I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>')}<span>Search…</span><kbd>${/Mac|iPhone|iPad/i.test(navigator.platform || '') ? '⌘K' : 'Ctrl K'}</kbd></button>` +
       NAV.map(
         ([id, ic, n]) =>
           `<a data-nav="${id}" href="#${id}">${ic} ${n}${id === 'qc' ? '<span class="nbg" hidden></span>' : ''}</a>`,
@@ -678,6 +746,7 @@ function ensureMainDelegation() {
 function render() {
   _tasksByInit = null;
   _profMap = null;
+  _cmdIdx = null;
   _ttRest.clear();
   _ttSeq = 0;
   const [h, a] = (location.hash.slice(1) || 'dash').split('/'),
@@ -702,20 +771,27 @@ function render() {
   main.innerHTML = P();
   ttInit();
   secInit();
-  window.UKECSync && UKECSync.enhance();
-  if (window._icn) window._icn(main);
+  calDragInit();
+  kbDragInit();
+  if (window.UKECSync) UKECSync.enhance();
+  else if (window._icn) window._icn(main);
 }
 function secInit() {
+  const pg = location.hash.slice(1) || 'dash',
+    root = pg.split('/')[0];
+  // Only show section collapse toggles on multi-section pages where collapsing actually saves scrolling.
+  if (!['dash', 'me', 'sp', 'init'].includes(root)) return;
   let st = {};
   try {
     st = JSON.parse(localStorage.getItem('ukec_sec_hide') || '{}') || {};
   } catch (e) {}
-  const pg = location.hash.slice(1) || 'dash';
   $('main')
     .querySelectorAll('.sec')
     .forEach((h) => {
       const b = h.nextElementSibling;
       if (h.closest('.gsec') || !b || b.matches('.sec')) return;
+      const countEl = h.querySelector('.sec-n');
+      if (countEl && +countEl.textContent < 3) return;
       const t = h.firstElementChild ? h.firstElementChild.firstChild.textContent.trim() : h.textContent.trim(),
         k = pg + '|' + t;
       let r = h.querySelector(':scope > .row');
@@ -760,7 +836,14 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
 });
 /* ---- dashboard ---- */
-let DASH_MINE = false;
+let DASH_MINE = false,
+  TASK_VIEW = (() => {
+    try {
+      return localStorage.getItem('ukec_task_view') === 'board' ? 'board' : 'table';
+    } catch (e) {
+      return 'table';
+    }
+  })();
 function dashFilter(mode) {
   const box = $('main .card.np:has(.tk)');
   if (!box) return;
@@ -985,8 +1068,9 @@ function dash() {
  <div class="pr-sp">${mine.length ? `${sp.map((x) => `<a class="tag ${tcls(x.tier)}" href="#sp/${x.id}">${esc(x.n)}</a>`).join('')}${ex ? `<a class="tag" href="#spons">+${ex} potential sponsors</a>` : ''}` : '<span class="mut sm">None</span>'}</div>
  <div class="pr-p"><div class="row"><div style="flex:1">${bar(p)}</div><b>${p}%</b></div></div></div>`;
   };
-  const shownTasks = DASH_MINE && ME ? liveOut.filter((t) => t.o.includes(ME) || t.s.includes(ME)) : liveOut;
-  return `<section class="welcome"><div><h1>Good ${hr < 12 ? 'morning' : hr < 18 ? 'afternoon' : 'evening'}${ME ? ', ' + esc(ME) : ''}!</h1></div></section><div class="tiles"><div class="tl"><b>${ovPct}%</b><span>Overall progress</span></div><button type="button" class="tl tl-btn" onclick="viewLogs('')"><b>${nDone}</b><span>Completed</span></button><button type="button" class="tl tl-btn" onclick="location.hash='avail'"><b>${nSoon}</b><span>Due this week</span></button><button type="button" class="tl tl-btn${nOver ? ' late' : ''}" onclick="${nOver ? "dashFilter('over')" : nqc ? "location.hash='qc'" : ''}"><b>${nOver}</b><span>Overdue${nqc ? ` · <a class="l" href="#qc" onclick="event.stopPropagation()">${nqc} in QC</a>` : ''}</span></button></div><div class="sec"><span>Action Items <span class="sec-n">${shownTasks.length}</span></span><span class="row">${ME ? `<span class="seg" role="group" aria-label="Task scope"><button type="button" class="${DASH_MINE ? '' : 'on'}" onclick="DASH_MINE=false;render()">All</button><button type="button" class="${DASH_MINE ? 'on' : ''}" onclick="DASH_MINE=true;render()">Mine</button></span>` : ''}<button class="g" onclick="viewLogs('')">Show completed</button><button class="p" onclick="edit('','','${DASH_MINE && ME ? esc(ME).replace(/'/g, '’') : ''}')">+ Add item</button></span></div><div class="card np">${ttable(shownTasks, 1, 1, DASH_MINE ? 'None of your tasks are outstanding.' : 'Nothing outstanding.')}</div>${
+  const shownTasks = DASH_MINE && ME ? liveOut.filter((t) => t.o.includes(ME) || t.s.includes(ME)) : liveOut,
+    nAct = actUnread();
+  return `<section class="welcome"><div><h1>Good ${hr < 12 ? 'morning' : hr < 18 ? 'afternoon' : 'evening'}${ME ? ', ' + esc(ME) : ''}!</h1></div><div class="row wel-act"><button type="button" class="g" onclick="weeklyDigest()">${I('<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>')} Weekly update</button><button type="button" class="g act-btn" onclick="activityOpen()">${I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')} Activity${nAct ? `<span class="act-dot">${nAct}</span>` : ''}</button></div></section><div class="tiles"><div class="tl"><b>${ovPct}%</b><span>Overall progress</span></div><button type="button" class="tl tl-btn" title="View completed tasks" onclick="viewLogs('')"><b>${nDone}</b><span>Completed</span></button><button type="button" class="tl tl-btn" onclick="location.hash='avail'"><b>${nSoon}</b><span>Due this week</span></button><button type="button" class="tl tl-btn${nOver ? ' late' : ''}" onclick="${nOver ? "dashFilter('over')" : nqc ? "location.hash='qc'" : ''}"><b>${nOver}</b><span>Overdue${nqc ? ` · <a class="l" href="#qc" onclick="event.stopPropagation()">${nqc} in QC</a>` : ''}</span></button></div><div class="sec"><span>Action Items <span class="sec-n">${shownTasks.length}</span></span><span class="row">${taskViewToggle()}${ME ? `<span class="seg" role="group" aria-label="Task scope"><button type="button" class="${DASH_MINE ? '' : 'on'}" onclick="DASH_MINE=false;render()">All</button><button type="button" class="${DASH_MINE ? 'on' : ''}" onclick="DASH_MINE=true;render()">Mine</button></span>` : ''}<button class="p" onclick="edit('','','${DASH_MINE && ME ? esc(ME).replace(/'/g, '’') : ''}')">+ Add item</button></span></div><div class="card np">${taskViewRender(shownTasks, 1, 1, DASH_MINE ? 'None of your tasks are outstanding.' : 'Nothing outstanding.', DASH_MINE && ME ? S.tasks.filter((t) => done(t) && (t.o.includes(ME) || t.s.includes(ME))) : S.tasks.filter(done))}</div>${
     spw.length
       ? `<div class="sec"><span>Sponsor follow-ups due this week <span class="sec-n">${spw.length}</span></span></div><div class="card np">${spTable(spw)}</div>`
       : ''
@@ -1052,11 +1136,12 @@ function initPage(id) {
    .filter((x) => !sps.some((sp) => sp.n === x))
    .map((x) => `<span class="tag">${esc(x)}</span>`)
    .join('')}${sps.length || (i.xs || []).length ? '' : '—'}</div></div></div>
- <div class="sec"><span>Action Items <span class="sec-n">${l.filter(live).length}</span></span><span class="row"><button class="g" onclick="viewLogs('','${id}')">Show completed</button><button class="p" onclick="edit('','${id}')">+ Add item</button></span></div><div class="card np">${ttable(
+ <div class="sec"><span>Action Items <span class="sec-n">${l.filter(live).length}</span></span><span class="row">${taskViewToggle()}<button class="g" onclick="viewLogs('','${id}')">Show completed</button><button class="p" onclick="edit('','${id}')">+ Add item</button></span></div><div class="card np">${taskViewRender(
    l.filter(live),
    0,
    true,
    l.length ? 'All tasks completed.' : 'No tasks yet.',
+   l.filter(done),
  )}</div>${
    dlvs.length
      ? `<div class="sec"><span>Sponsor Deliverables <span class="sec-n">${dlvs.length}</span></span></div><div class="card np">${spTable(dlvs)}</div>`
@@ -1334,9 +1419,12 @@ function mePage(n) {
    .join('')}</div>
  ${mine.length ? `<div class="sec"><span>${isMe ? 'My' : esc(n) + '’s'} Sponsors <span class="sec-n">${mine.length}</span></span></div><div class="grid g4 hs4">${sp.map((x) => `<a class="sc ${tcls(x.tier)}" href="#sp/${x.id}"><div class="lg">${logo(x)}</div><b>${esc(x.n)}</b><div><span class="tag ${tcls(x.tier)}">${esc(x.tier)}</span></div></a>`).join('')}${ex ? `<a class="sc tr6" href="#spons"><div class="lg"><span class="mono">+${ex}</span></div><b>Potential Sponsors</b></a>` : ''}</div>` : ''}
  ${spi.length ? `<div class="sec"><span>Sponsor follow-ups & deliverables <span class="sec-n">${spi.length}</span></span></div><div class="card np">${spTable(spi)}</div>` : ''}
- <div class="sec"><span>Action Items <span class="sec-n">${l.filter(live).length}</span></span><span class="row"><button class="g" onclick="viewLogs('${esc(n).replace(/'/g, '’')}')">Show completed</button><button class="p" onclick="edit('','','${esc(n).replace(/'/g, '’')}')">+ Add item</button></span></div><div class="card np">${ttable(
+ <div class="sec"><span>Action Items <span class="sec-n">${l.filter(live).length}</span></span><span class="row">${taskViewToggle()}<button class="g" onclick="viewLogs('${esc(n).replace(/'/g, '’')}')">Show completed</button><button class="p" onclick="edit('','','${esc(n).replace(/'/g, '’')}')">+ Add item</button></span></div><div class="card np">${taskViewRender(
    l.filter(live),
    1,
+   false,
+   'No tasks yet.',
+   l.filter(done),
  )}</div>`;
 }
 // Label/value table, two pairs per row; empty values are left out.
@@ -1630,15 +1718,17 @@ function form(title, Fs, v, cb, dl) {
           `<label>${l}</label>` +
           (ty === 'ms' || ty === 'msx' || ty === 'mss' || ty === 'mssx'
             ? `<details class="dd" id="f_${k}"><summary>${esc(MV(k, ty).join(', ')) || 'Select…'}</summary><div class="ddl">${o.map((x) => `<label><input type="checkbox" value="${esc(x)}" ${MV(k, ty).includes(x) ? 'checked' : ''}>${esc(x)}</label>`).join('')}${ty === 'msx' || ty === 'mssx' ? `<label class="ddo"><input type="checkbox" class="oth">Others…</label><div class="ddn" hidden><input type="text" class="nn" placeholder="New name" aria-label="New name"><button type="button" class="p nb">Add</button></div>` : ''}</div></details>`
-            : ty === 'ta'
-              ? `<textarea id="f_${k}" rows=2>${esc(v[k])}</textarea>`
-              : ty === 'selv'
-                ? `<select id="f_${k}">${o.map(([x, n]) => `<option value="${esc(x)}" ${x === (v[k] || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`
-                : ty === 'sel'
-                  ? `<select id="f_${k}">${o.map((x) => `<option ${x === v[k] ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`
-                  : ty === 'dl'
-                    ? `<input id="f_${k}" list="dl_${k}" value="${esc(v[k])}"><datalist id="dl_${k}">${o.map((x) => `<option>${esc(x)}`).join('')}</datalist>`
-                    : `<input id="f_${k}" type="${ty || 'text'}" value="${esc(v[k])}">`),
+            : ty === 'pill'
+              ? `<div class="fpills" id="f_${k}" data-val="${esc(v[k] || o[0])}">${o.map((x) => `<button type="button" class="fpill${x === (v[k] || o[0]) ? ' on' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`
+              : ty === 'ta'
+                ? `<textarea id="f_${k}" rows=2>${esc(v[k])}</textarea>`
+                : ty === 'selv'
+                  ? `<select id="f_${k}">${o.map(([x, n]) => `<option value="${esc(x)}" ${x === (v[k] || '') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`
+                  : ty === 'sel'
+                    ? `<select id="f_${k}">${o.map((x) => `<option ${x === v[k] ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`
+                    : ty === 'dl'
+                      ? `<input id="f_${k}" list="dl_${k}" value="${esc(v[k])}"><datalist id="dl_${k}">${o.map((x) => `<option>${esc(x)}`).join('')}</datalist>`
+                      : `<input id="f_${k}" type="${ty || 'text'}" value="${esc(v[k])}">`),
       )
       .join('');
   $('#dlg').innerHTML =
@@ -1655,7 +1745,9 @@ function form(title, Fs, v, cb, dl) {
                   /x$/.test(ty) && $('#f_' + k + ' .nn').value.trim() ? [$('#f_' + k + ' .nn').value.trim()] : [],
                 ),
             )
-          : $('#f_' + k).value),
+          : ty === 'pill'
+            ? $('#f_' + k).dataset.val
+            : $('#f_' + k).value),
     );
     if (cb(r) === false) return;
     $('#dlg').close();
@@ -1706,6 +1798,17 @@ function form(title, Fs, v, cb, dl) {
           }
         };
       }
+    });
+  $('#dlg')
+    .querySelectorAll('.fpills')
+    .forEach((p) => {
+      p.addEventListener('click', (e) => {
+        const b = e.target.closest('.fpill');
+        if (!b) return;
+        p.dataset.val = b.dataset.v;
+        p.querySelectorAll('.fpill').forEach((x) => x.classList.toggle('on', x === b));
+        p.dispatchEvent(new Event('change', { bubbles: true }));
+      });
     });
   $('#dlg').showModal();
 }
@@ -1878,23 +1981,20 @@ function spPage(id) {
       (l = l.filter((x) => x[1])).length
         ? `<dl class="kv">${l.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`
         : '';
-  return `<a class="l back" href="#spons">${I('<path d="M15 18l-6-6 6-6"/>')}Sponsor Tracker</a><div class="sban ${tcls(s.tier)}"><div class="lg">${logo(s)}</div><div style="flex:1"><h2>${esc(s.n)}</h2><span class="tag ${tcls(s.tier)}">${esc(s.tier)}</span> PIC: <b>${esc(s.lia)}</b></div><div class="ban-act"><button class="g" data-ic="edit" aria-label="Edit organisation" title="Edit organisation" onclick="orgForm('${s.id}')">${IC_EDIT_SVG}</button><button class="g bad" data-ic="del" aria-label="Delete organisation" title="Delete organisation" onclick="ask('Delete this organisation record?',()=>{del('sponsors','${s.id}');location.hash='spons'})">${IC_DEL_SVG}</button></div></div>
- <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Meetings &amp; follow-ups</h3><button class="p" onclick="logForm('${s.id}')">+ Log discussion</button></div>${
-   !last && !fu.length && !meet.length
-     ? '<div class="mut sm" style="margin-top:var(--space-xs)">No meetings or follow-ups yet.</div>'
-     : `<div class="sm" style="margin-top:var(--space-xs)"><b>Last communication:</b> ${last ? fdate(last.d) + ', ' + esc(last.ch) : '—'}<br><b>Next follow-up:</b> <span class="${fu[0] ? fc(fu[0].nd) : ''}">${fu[0] ? fdate(fu[0].nd) : '—'}</span><br><b>Upcoming meetings:</b> ${
-         meet
-           .filter((e) => e.d >= TODAY)
-           .map((e) => fdate(e.d))
-           .join(', ') || '—'
-       }<br><b>Previous meetings:</b> ${
-         meet
-           .filter((e) => e.d < TODAY)
-           .map((e) => fdate(e.d))
-           .join(', ') || '—'
-       }</div><div class="lab">Outstanding follow-ups</div>${fu.map((e) => `<label class="sm fu1" title="${esc(e.com || e.sum)}"><input type="checkbox" onchange="flDone('${s.id}','${e.id}',this.checked)"> <span class="${fc(e.nd)}">${fdate(e.nd)}</span>: ${pjoin(e.nr)}, ${esc(e.com || e.sum)}</label>`).join('') || '<div class="mut sm">None</div>'}`
- }</div>
- <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Initiative engagements</h3><button class="g" onclick="engForm('${s.id}')">+ Add engagement</button></div><div class="mut sm sp-sub">Listed engagements are potential areas of interest, not confirmed commitments.</div>${
+  const spAdd = addMenu('Add', [
+    ['Log discussion', `logForm('${s.id}')`],
+    ['Initiative engagement', `engForm('${s.id}')`],
+    ['Deliverable', `dlvForm('${s.id}')`],
+  ]);
+  const upMeet = meet.filter((e) => e.d >= TODAY),
+    prevMeet = meet.filter((e) => e.d < TODAY);
+  return `<a class="l back" href="#spons">${I('<path d="M15 18l-6-6 6-6"/>')}Sponsor Tracker</a><div class="sban ${tcls(s.tier)}"><div class="lg">${logo(s)}</div><div style="flex:1"><h2>${esc(s.n)}</h2><span class="tag ${tcls(s.tier)}">${esc(s.tier)}</span> PIC: <b>${esc(s.lia)}</b></div><div class="ban-act">${spAdd}<button class="g" data-ic="edit" aria-label="Edit organisation" title="Edit organisation" onclick="orgForm('${s.id}')">${IC_EDIT_SVG}</button><button class="g bad" data-ic="del" aria-label="Delete organisation" title="Delete organisation" onclick="ask('Delete this organisation record?',()=>{del('sponsors','${s.id}');location.hash='spons'})">${IC_DEL_SVG}</button></div></div>
+ ${
+   last || fu.length || meet.length
+     ? `<div class="sp-strip"><div class="sp-meta"><span><b>Last contact:</b> ${last ? fdate(last.d) + ' (' + esc(last.ch) + ')' : '—'}</span><span><b>Next follow-up:</b> <span class="${fu[0] ? fc(fu[0].nd) : ''}">${fu[0] ? fdate(fu[0].nd) : '—'}</span></span>${upMeet.length ? `<span><b>Upcoming:</b> ${upMeet.map((e) => fdate(e.d)).join(', ')}</span>` : ''}${prevMeet.length ? `<span><b>Past meetings:</b> ${prevMeet.map((e) => fdate(e.d)).join(', ')}</span>` : ''}</div>${fu.length ? `<div class="sp-fu">${fu.map((e) => `<label class="sm fu1" title="${esc(e.com || e.sum)}"><input type="checkbox" onchange="flDone('${s.id}','${e.id}',this.checked)"> <span class="${fc(e.nd)}">${fdate(e.nd)}</span>: ${pjoin(e.nr)}, ${esc(e.com || e.sum)}</label>`).join('')}</div>` : ''}</div>`
+     : ''
+ }
+ <div class="card"><h3 style="margin:0">Initiative engagements</h3><div class="mut sm sp-sub">Listed engagements are potential areas of interest, not confirmed commitments.</div>${
    s.eng.length
      ? `<div class="elist">${s.eng
          .map(
@@ -1914,7 +2014,7 @@ function spPage(id) {
          .join('')}</div>`
      : '<div class="mut">No engagements recorded.</div>'
  }</div>
- <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Engagement &amp; discussion log</h3><button class="g" onclick="logForm('${s.id}')">+ Log discussion</button></div>${
+ <div class="card"><h3 style="margin:0">Engagement &amp; discussion log</h3>${
    lg.length
      ? `<ol class="tline">${lg
          .map((e) => {
@@ -1932,47 +2032,44 @@ function spPage(id) {
          .join('')}</ol>`
      : '<div class="mut" style="margin-top:var(--space-xs)">No discussions logged yet.</div>'
  }</div>
- <div class="card"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Sponsorship deliverables</h3><button class="g" onclick="dlvForm('${s.id}')">+ Add deliverable</button></div>${s.dlv.length ? `<div class="wrap tt" data-tk="dlv" style="margin-top:var(--space-sm)"><table><tr><th>Deliverable</th><th>Initiative</th><th>Responsible</th><th>Deadline</th><th>Status</th><th></th></tr>${s.dlv.map((d) => `<tr><td><b>${esc(d.n)}</b>${d.notes ? `<div class="mut sm">${esc(d.notes)}</div>` : ''}</td><td>${d.i ? `<a class="l" href="#init/${d.i}">${esc(ini(d.i).n)}</a>` : '—'}</td><td>${towner({ o: ppl(d.who) })}</td><td class="${d.due && d.st !== 'Delivered' ? fc(d.due) : ''}">${fdate(d.due)}</td><td><select class="ss ${dlvCls(d.st)}" aria-label="Deliverable status" onchange="dlvSt('${s.id}','${d.id}',this.value)">${o(DST, d.st)}</select></td><td class="tact"><button class="g" data-ic="edit" aria-label="Edit deliverable" title="Edit" onclick="dlvForm('${s.id}','${d.id}')">${IC_EDIT_SVG}</button> <button class="g bad" data-ic="del" aria-label="Delete deliverable" title="Delete" onclick="ask('Delete this deliverable?',()=>{const z=sget('${s.id}');z.dlv=z.dlv.filter(x=>x.id!=='${d.id}');save('sponsors',z)})">${IC_DEL_SVG}</button></td></tr>`).join('')}</table></div>` : '<div class="mut" style="margin-top:var(--space-xs)">No deliverables recorded.</div>'}</div>
+ <div class="card"><h3 style="margin:0">Sponsorship deliverables</h3>${s.dlv.length ? `<div class="wrap tt" data-tk="dlv" style="margin-top:var(--space-sm)"><table><tr><th>Deliverable</th><th>Initiative</th><th>Responsible</th><th>Deadline</th><th>Status</th><th></th></tr>${s.dlv.map((d) => `<tr><td><b>${esc(d.n)}</b>${d.notes ? `<div class="mut sm">${esc(d.notes)}</div>` : ''}</td><td>${d.i ? `<a class="l" href="#init/${d.i}">${esc(ini(d.i).n)}</a>` : '—'}</td><td>${towner({ o: ppl(d.who) })}</td><td class="${d.due && d.st !== 'Delivered' ? fc(d.due) : ''}">${fdate(d.due)}</td><td><select class="ss ${dlvCls(d.st)}" aria-label="Deliverable status" onchange="dlvSt('${s.id}','${d.id}',this.value)">${o(DST, d.st)}</select></td><td class="tact"><button class="g" data-ic="edit" aria-label="Edit deliverable" title="Edit" onclick="dlvForm('${s.id}','${d.id}')">${IC_EDIT_SVG}</button> <button class="g bad" data-ic="del" aria-label="Delete deliverable" title="Delete" onclick="ask('Delete this deliverable?',()=>{const z=sget('${s.id}');z.dlv=z.dlv.filter(x=>x.id!=='${d.id}');save('sponsors',z)})">${IC_DEL_SVG}</button></td></tr>`).join('')}</table></div>` : '<div class="mut" style="margin-top:var(--space-xs)">No deliverables recorded.</div>'}</div>
  <div class="card"><h3 style="margin-top:0">Internal notes</h3><textarea rows=4 style="width:100%" onchange="setF('${s.id}','notes',this.value)">${esc(s.notes)}</textarea></div>`;
 }
 
 /* ---- glossary ---- */
-const GT = ['Event', 'Ongoing initiative'],
-  GG = [
-    'Elected-15',
-    'UKECareers',
-    'UKEChairs',
-    'Secretariat and Strategy',
-    'Treasury',
-    'UKECares',
-    'UKECatalyst',
-    'UKEConnect',
-    'Regional Chairpersons',
-    'UKEC Ireland',
-  ];
-function gForm(id, kind) {
-  const e =
-      S.gloss.find((x) => x.id === id) ||
-      (kind === 'item'
-        ? { id: 'g' + Date.now(), k: 'item', code: '', name: '', type: GT[0], note: '' }
-        : { id: 'g' + Date.now(), k: 'person', name: '', pref: '', uni: '', email: '', phone: '', grp: GG[1] }),
-    it = e.k === 'item';
+const GG = [
+  'Elected-15',
+  'UKECareers',
+  'UKEChairs',
+  'Secretariat and Strategy',
+  'Treasury',
+  'UKECares',
+  'UKECatalyst',
+  'UKEConnect',
+  'Regional Chairpersons',
+  'UKEC Ireland',
+];
+function gForm(id) {
+  const e = S.gloss.find((x) => x.id === id) || {
+    id: 'g' + Date.now(),
+    k: 'person',
+    name: '',
+    pref: '',
+    uni: '',
+    email: '',
+    phone: '',
+    grp: GG[1],
+  };
   form(
-    id ? (it ? 'Edit event / initiative' : 'Edit team member') : it ? 'Add event / initiative' : 'Add team member',
-    it
-      ? [
-          ['name', 'Full name of event / initiative'],
-          ['type', 'Type', 'sel', GT],
-          ['note', 'Description / notes', 'ta'],
-        ]
-      : [
-          ['name', 'Full name'],
-          ['pref', 'Preferred name'],
-          ['uni', 'University'],
-          ['email', 'Email'],
-          ['phone', 'Contact number (with +; for 2 numbers put the second on a new line)', 'ta'],
-          ['grp', 'Group', 'sel', GG],
-        ],
+    id ? 'Edit team member' : 'Add team member',
+    [
+      ['name', 'Full name'],
+      ['pref', 'Preferred name'],
+      ['uni', 'University'],
+      ['email', 'Email'],
+      ['phone', 'Contact number (with +; for 2 numbers put the second on a new line)', 'ta'],
+      ['grp', 'Group', 'sel', GG],
+    ],
     e,
     (r) => {
       if (!r.name.trim()) return say('Name required'), false;
@@ -2159,11 +2256,6 @@ function calToggle(k) {
   saveCalLayers();
   render();
 }
-function calPreset(only) {
-  Object.keys(CAL_DEF).forEach((k) => (CAL_L[k] = !only || k === only));
-  saveCalLayers();
-  render();
-}
 function calToday() {
   AV.y = +TODAY.slice(0, 4);
   AV.m = +TODAY.slice(5, 7) - 1;
@@ -2189,16 +2281,16 @@ function calShift(dir) {
   }
   render();
 }
-function availForm(id, defDate) {
+function availForm(id, defDate, defEnd) {
   if (!id && !ME) say('Tip: choose your name under “Signed in as” in the sidebar so new entries default to you.');
   const e = S.avail.find((x) => x.id === id) || {
     id: 'a' + Date.now(),
-    who: AV.who || ME,
+    who: AV.who || ME || PPL[0][0],
     type: AT[0],
     oth: '',
     uni: '',
-    start: defDate || AV.sel || '',
-    end: '',
+    start: defDate || AV.sel || TODAY,
+    end: defEnd && defEnd !== (defDate || AV.sel) ? defEnd : '',
     det: '',
     av: AL[0],
     rem: '',
@@ -2207,12 +2299,12 @@ function availForm(id, defDate) {
     id ? 'Edit availability' : 'Add availability',
     [
       ['who', 'Name', 'sel', PPL.map((p) => p[0])],
-      ['type', 'Type', 'sel', AT],
+      ['av', 'Availability during this period', 'pill', AL],
+      ['type', 'Reason / Type', 'pill', AT],
       ['oth', 'Please specify what “Others” is'],
       ['start', 'Start date', 'date'],
       ['end', 'End date (blank = single day)', 'date'],
       ['det', 'Details (optional – only visible to you)'],
-      ['av', 'Availability during this period', 'sel', AL],
       ['rem', 'Remarks', 'ta'],
     ],
     e,
@@ -2230,12 +2322,159 @@ function availForm(id, defDate) {
       o = $('#f_oth'),
       L = o.previousElementSibling,
       sh = () => {
-        const v = t.value === 'Others';
+        const v = t.dataset.val === 'Others';
         o.style.display = L.style.display = v ? '' : 'none';
       };
-    t.onchange = sh;
+    t.addEventListener('change', sh);
     sh();
   }
+}
+let _calPointerUp = null;
+window.addEventListener('pointerup', () => {
+  if (_calPointerUp) _calPointerUp();
+});
+function calDragInit() {
+  const cal = $('main .cal'),
+    wk = $('main .wk'),
+    root = cal || wk;
+  if (!root) {
+    _calPointerUp = null;
+    return;
+  }
+  if (root.dataset.drag) return;
+  root.dataset.drag = '1';
+  // Drag-to-reschedule calendar pills (tasks, events, social posts, meetings) onto any date cell.
+  let dragPayload = null;
+  root.addEventListener('dragstart', (e) => {
+    const pill = e.target.closest('.cp[draggable="true"]');
+    if (!pill) return;
+    dragPayload = { k: pill.dataset.calK, id: pill.dataset.calId, spId: pill.dataset.calSp || '' };
+    pill.classList.add('dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', JSON.stringify(dragPayload));
+    }
+  });
+  root.addEventListener('dragend', () => {
+    dragPayload = null;
+    root.querySelectorAll('.dragging,.drop-over').forEach((el) => el.classList.remove('dragging', 'drop-over'));
+  });
+  root.addEventListener('dragover', (e) => {
+    const cell = e.target.closest('[data-d]');
+    if (!cell || !dragPayload) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    root.querySelectorAll('.drop-over').forEach((el) => {
+      if (el !== cell) el.classList.remove('drop-over');
+    });
+    cell.classList.add('drop-over');
+  });
+  root.addEventListener('dragleave', (e) => {
+    const cell = e.target.closest('[data-d]');
+    if (cell && !cell.contains(e.relatedTarget)) cell.classList.remove('drop-over');
+  });
+  root.addEventListener('drop', (e) => {
+    const cell = e.target.closest('[data-d]');
+    if (!cell) return;
+    e.preventDefault();
+    cell.classList.remove('drop-over');
+    let p = dragPayload;
+    if (!p && e.dataTransfer) {
+      try {
+        p = JSON.parse(e.dataTransfer.getData('text/plain'));
+      } catch (err) {}
+    }
+    dragPayload = null;
+    if (p && p.id && cell.dataset.d) calReschedule(p.k, p.id, p.spId, cell.dataset.d);
+  });
+  if (!cal) return;
+  let startD = '',
+    curD = '',
+    dragging = false;
+  const paint = (a, b) => {
+    const [lo, hi] = a <= b ? [a, b] : [b, a];
+    cal.querySelectorAll('.dc[data-d]').forEach((c) => {
+      const d = c.dataset.d;
+      c.classList.toggle('rng', !!(a && b && d >= lo && d <= hi));
+    });
+  };
+  cal.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.cp[draggable="true"]')) return;
+    const cell = e.target.closest('.dc[data-d]');
+    if (!cell) return;
+    if (e.shiftKey && AV.sel && cell.dataset.d !== AV.sel) {
+      e.preventDefault();
+      const [lo, hi] = AV.sel <= cell.dataset.d ? [AV.sel, cell.dataset.d] : [cell.dataset.d, AV.sel];
+      availForm('', lo, hi);
+      return;
+    }
+    startD = curD = cell.dataset.d;
+    dragging = false;
+  });
+  cal.addEventListener('pointermove', (e) => {
+    if (!startD) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY),
+      cell = el && el.closest && el.closest('.dc[data-d]');
+    if (!cell || cell.dataset.d === curD) return;
+    curD = cell.dataset.d;
+    dragging = curD !== startD;
+    if (dragging) paint(startD, curD);
+  });
+  const finish = () => {
+    if (!startD) return;
+    const a = startD,
+      b = curD,
+      wasDrag = dragging;
+    startD = curD = '';
+    dragging = false;
+    paint('', '');
+    if (wasDrag && a !== b) {
+      const [lo, hi] = a <= b ? [a, b] : [b, a];
+      AV.sel = lo;
+      availForm('', lo, hi);
+    }
+  };
+  _calPointerUp = finish;
+}
+function calReschedule(k, id, spId, targetD) {
+  if (k === 'task') {
+    const t = S.tasks.find((x) => x.id === id);
+    if (!t || dueOf(t) === targetD) return;
+    t.due = targetD;
+    t.when = '';
+    t.upd = TODAY;
+    save('tasks', t);
+    logIt('rescheduled “' + t.n + '” to ' + fdate(targetD), t.id);
+    AV.sel = targetD;
+    say('Rescheduled to ' + fdate(targetD));
+    render();
+    return;
+  }
+  if (spId) {
+    const sp = sget(spId),
+      l = sp && (sp.log || []).find((x) => x.id === id);
+    if (!l || l.d === targetD) return;
+    l.d = targetD;
+    save('sponsors', sp);
+    logIt('moved ' + sp.n + ' meeting to ' + fdate(targetD));
+    AV.sel = targetD;
+    say('Moved meeting to ' + fdate(targetD));
+    render();
+    return;
+  }
+  const ev = (S.events || []).find((x) => x.id === id);
+  if (!ev || ev.start === targetD) return;
+  if (ev.end && ev.end >= ev.start) {
+    const span = Math.round((Date.parse(ev.end) - Date.parse(ev.start)) / 864e5);
+    const nd = new Date(Date.parse(targetD) + span * 864e5);
+    ev.end = nd.toISOString().slice(0, 10);
+  }
+  ev.start = targetD;
+  save('events', ev);
+  logIt('moved “' + ev.title + '” to ' + fdate(targetD));
+  AV.sel = targetD;
+  say('Moved to ' + fdate(targetD));
+  render();
 }
 function evForm(id, defDate, defType) {
   const existing = (S.events || []).find((x) => x.id === id),
@@ -2329,16 +2568,44 @@ function evForm(id, defDate, defType) {
     syncVis();
   }
 }
-function calItemsOn(D) {
-  const out = [],
-    w = AV.who;
+const CAL_KORD = { ev: 0, mtg: 1, soc: 2, task: 3 };
+const calSortItems = (arr) =>
+  arr.sort(
+    (a, b) =>
+      CAL_KORD[a.k] - CAL_KORD[b.k] ||
+      (SLOT_ORD[a.slot] ?? 9) - (SLOT_ORD[b.slot] ?? 9) ||
+      a.title.localeCompare(b.title),
+  );
+// Pre-bucket all visible calendar items and availability counts in O(N) instead of scanning per day.
+function calBuildRange(fromD, toD, es) {
+  const itemsByDay = new Map(),
+    uByDay = new Map(),
+    lByDay = new Map(),
+    w = AV.who,
+    addItem = (D, it) => {
+      if (D < fromD || D > toD) return;
+      let a = itemsByDay.get(D);
+      if (!a) itemsByDay.set(D, (a = []));
+      a.push(it);
+    },
+    eachDay = (start, end, fn) => {
+      const s = start < fromD ? fromD : start,
+        e = (end || start) > toD ? toD : end || start;
+      if (s > e) return;
+      const cur = new Date(s + 'T00:00:00Z'),
+        endMs = Date.parse(e + 'T00:00:00Z');
+      while (cur.getTime() <= endMs) {
+        fn(cur.toISOString().slice(0, 10));
+        cur.setUTCDate(cur.getUTCDate() + 1);
+      }
+    };
   if (CAL_L.ev || CAL_L.soc || CAL_L.mtg) {
     (S.events || []).forEach((e) => {
-      if (!covers(e, D)) return;
+      if (!e.start || (e.end || e.start) < fromD || e.start > toD) return;
       const k = e.type === 'Event' ? 'ev' : e.type === 'Social Media' ? 'soc' : 'mtg';
       if (!CAL_L[k]) return;
       if (w && e.who && e.who.length && !e.who.includes(w)) return;
-      out.push({
+      const it = {
         k,
         id: e.id,
         title: e.title,
@@ -2348,16 +2615,17 @@ function calItemsOn(D) {
         who: e.who || [],
         note: e.note || '',
         raw: e,
-      });
+      };
+      eachDay(e.start, e.end || e.start, (D) => addItem(D, it));
     });
   }
   if (CAL_L.mtg) {
     (S.sponsors || []).forEach((s) => {
       (s.log || []).forEach((l) => {
-        if (l.ch !== 'Meeting' || l.d !== D) return;
+        if (l.ch !== 'Meeting' || !l.d || l.d < fromD || l.d > toD) return;
         const people = ppl(l.ppl).length ? ppl(l.ppl) : ppl(s.lia);
         if (w && !people.includes(w)) return;
-        out.push({
+        addItem(l.d, {
           k: 'mtg',
           id: l.id,
           spId: s.id,
@@ -2374,17 +2642,43 @@ function calItemsOn(D) {
     (S.tasks || []).forEach((t) => {
       if (done(t)) return;
       const dd = dueOf(t);
-      if (dd !== D) return;
+      if (!dd || dd < fromD || dd > toD) return;
       if (w && !t.o.includes(w) && !t.s.includes(w)) return;
-      out.push({ k: 'task', id: t.id, title: t.n, slot: 'Due', i: t.i, who: t.o, st: t.st, ov: over(t), raw: t });
+      addItem(dd, { k: 'task', id: t.id, title: t.n, slot: 'Due', i: t.i, who: t.o, st: t.st, ov: over(t), raw: t });
     });
   }
-  const kOrd = { ev: 0, mtg: 1, soc: 2, task: 3 };
-  out.sort(
-    (a, b) =>
-      kOrd[a.k] - kOrd[b.k] || (SLOT_ORD[a.slot] ?? 9) - (SLOT_ORD[b.slot] ?? 9) || a.title.localeCompare(b.title),
-  );
-  return out;
+  itemsByDay.forEach(calSortItems);
+  if (CAL_L.avail && es) {
+    es.forEach((e) => {
+      if (!e.start || (e.end || e.start) < fromD || e.start > toD) return;
+      const target = e.av === 'Unavailable' ? uByDay : e.av === 'Limited' ? lByDay : null;
+      if (!target) return;
+      eachDay(e.start, e.end || e.start, (D) => {
+        let s = target.get(D);
+        if (!s) target.set(D, (s = new Set()));
+        s.add(e.who);
+      });
+    });
+  }
+  return { itemsByDay, uByDay, lByDay };
+}
+function calItemsOn(D) {
+  return calBuildRange(D, D, null).itemsByDay.get(D) || [];
+}
+function calSelectDay(D) {
+  AV.sel = D;
+  const cal = $('main .cal');
+  if (!cal) return render();
+  const prev = cal.querySelector('.dc.sel');
+  if (prev) prev.classList.remove('sel');
+  const next = cal.querySelector(`.dc[data-d="${D}"]`);
+  if (next) next.classList.add('sel');
+  const oldPanel = $('main .cal-day'),
+    es = S.avail.filter((e) => !AV.who || e.who === AV.who),
+    html = calDayPanel(D, es);
+  if (oldPanel) oldPanel.outerHTML = html;
+  else cal.parentElement.insertAdjacentHTML('beforeend', html);
+  if (window.UKECSync && window.matchMedia('(max-width: 820px)').matches) UKECSync.enhance();
 }
 function calDayPanel(D, es) {
   const items = calItemsOn(D),
@@ -2407,14 +2701,21 @@ function calDayPanel(D, es) {
         )
         .join('')}</table></div>`
     : '';
-  return `<div class="cal-day"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">${fdate(D)}</h3><span class="row"><button class="g" onclick="evForm('','${D}')">+ Add event / post</button><button class="g" onclick="availForm('','${D}')">+ Add availability</button></span></div>${
+  const dayAdd = addMenu(
+    'Add',
+    [
+      ['Event / social post', `evForm('','${D}')`],
+      ['Team availability', `availForm('','${D}')`],
+    ],
+    'g',
+  );
+  return `<div class="cal-day"><div class="row" style="justify-content:space-between;flex-wrap:wrap"><h3 style="margin:0">${fdate(D)}</h3>${dayAdd}</div>${
     items.length ? `<div class="cal-list">${items.map(rowHtml).join('')}</div>` : ''
   }${avTable}${!items.length && !dayAv.length ? '<div class="mut sm" style="margin-top:var(--space-xs)">Nothing scheduled for the selected layers on this day.</div>' : ''}</div>`;
 }
 function availPage() {
   const { y, m } = AV,
     es = S.avail.filter((e) => !AV.who || e.who === AV.who),
-    cnt = (D, av_, l) => new Set(l.filter((e) => covers(e, D) && e.av === av_).map((e) => e.who)).size,
     MN = new Date(Date.UTC(y, m, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const layers = [
     ['ev', 'Events'],
@@ -2423,60 +2724,55 @@ function availPage() {
     ['task', 'Tasks'],
     ['avail', 'Availability'],
   ];
-  const activeCount = layers.filter(([k]) => CAL_L[k]).length,
-    onlyKey = activeCount === 1 ? layers.find(([k]) => CAL_L[k])[0] : '';
-  const presets = [
-    ['', 'All'],
-    ['ev', 'Events only'],
-    ['soc', 'Social only'],
-    ['task', 'Tasks only'],
-    ['avail', 'Availability only'],
-  ];
   let body = '';
   if (AV.view === 'month') {
     const off = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7,
-      dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+      dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(),
+      { itemsByDay, uByDay, lByDay } = calBuildRange(iso(y, m, 1), iso(y, m, dim), es);
     let cells = '';
     for (let k = 0; k < off; k++) cells += '<div class="dc em"></div>';
     for (let d = 1; d <= dim; d++) {
       const D = iso(y, m, d),
-        u = CAL_L.avail ? cnt(D, 'Unavailable', es) : 0,
-        li = CAL_L.avail ? cnt(D, 'Limited', es) : 0,
-        items = calItemsOn(D),
+        u = CAL_L.avail ? (uByDay.get(D) ? uByDay.get(D).size : 0) : 0,
+        li = CAL_L.avail ? (lByDay.get(D) ? lByDay.get(D).size : 0) : 0,
+        items = itemsByDay.get(D) || [],
         avCls = CAL_L.avail ? (u >= 3 ? 'r' : u ? 'a' : li ? 'y' : 'g') : 'n';
       const pills = items
         .slice(0, 3)
         .map(
           (x) =>
-            `<div class="cp cp-${x.k}" title="${esc(x.title + (x.slot ? ' · ' + x.slot : ''))}">${esc(x.title)}</div>`,
+            `<div class="cp cp-${x.k}" draggable="true" data-cal-k="${x.k}" data-cal-id="${esc(x.id)}"${x.spId ? ` data-cal-sp="${esc(x.spId)}"` : ''} title="${esc(x.title + (x.slot ? ' · ' + x.slot : '') + ' (drag to reschedule)')}">${esc(x.title)}</div>`,
         )
         .join('');
       const more = items.length > 3 ? `<div class="cp-more">+${items.length - 3} more</div>` : '';
-      cells += `<button type="button" class="dc ${avCls} ${D === TODAY ? 'td' : ''} ${AV.sel === D ? 'sel' : ''}" onclick="AV.sel='${D}';render()"><div class="dc-h"><b>${d}</b>${u ? `<span class="dc-av">${u} off</span>` : li ? `<span class="dc-av">${li} ltd</span>` : ''}</div><div class="dc-p">${pills}${more}</div></button>`;
+      cells += `<button type="button" class="dc ${avCls} ${D === TODAY ? 'td' : ''} ${AV.sel === D ? 'sel' : ''}" data-d="${D}" onclick="calSelectDay('${D}')"><div class="dc-h"><b>${d}</b>${u ? `<span class="dc-av">${u} off</span>` : li ? `<span class="dc-av">${li} ltd</span>` : ''}</div><div class="dc-p">${pills}${more}</div></button>`;
     }
-    body = `<div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<div class="h">${x}</div>`).join('')}${cells}</div>${
+    body = `<div class="cal">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => `<div class="h">${x}</div>`).join('')}${cells}</div><div class="cal-ft">${
       CAL_L.avail
         ? '<ul class="legend sm mut"><li><i class="dc g"></i>Everyone free</li><li><i class="dc y"></i>Limited</li><li><i class="dc a"></i>1–2 unavailable</li><li><i class="dc r"></i>3+ unavailable</li></ul>'
-        : ''
-    }${AV.sel ? calDayPanel(AV.sel, es) : ''}`;
+        : '<span></span>'
+    }<span class="mut sm cal-hint">Drag pills to reschedule · drag dates (or Shift+click) for availability</span></div>${AV.sel ? calDayPanel(AV.sel, es) : ''}`;
   } else if (AV.view === 'week') {
     const base = new Date((AV.sel || TODAY) + 'T00:00:00Z'),
       dow = (base.getUTCDay() + 6) % 7;
     base.setUTCDate(base.getUTCDate() - dow);
+    const wkEnd = new Date(base);
+    wkEnd.setUTCDate(base.getUTCDate() + 6);
+    const { itemsByDay } = calBuildRange(base.toISOString().slice(0, 10), wkEnd.toISOString().slice(0, 10), es);
     const daysHtml = [];
     for (let k = 0; k < 7; k++) {
       const d = new Date(base);
       d.setUTCDate(base.getUTCDate() + k);
       const D = d.toISOString().slice(0, 10),
-        items = calItemsOn(D),
+        items = itemsByDay.get(D) || [],
         dayAv = CAL_L.avail ? es.filter((e) => covers(e, D)) : [],
         lblD = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
       daysHtml.push(
-        `<div class="wk-d${D === TODAY ? ' td' : ''}"><div class="wk-h"><b>${lblD}</b><button type="button" class="g" data-ic="add" aria-label="Add on ${lblD}" title="Add item on ${lblD}" onclick="evForm('','${D}')">${IC_ADD_SVG}</button></div>${
+        `<div class="wk-d${D === TODAY ? ' td' : ''}" data-d="${D}"><div class="wk-h"><b>${lblD}</b><button type="button" class="g" data-ic="add" aria-label="Add on ${lblD}" title="Add item on ${lblD}" onclick="evForm('','${D}')">${IC_ADD_SVG}</button></div>${
           items
             .map(
               (x) =>
-                `<div class="cp cp-${x.k} wk-p" onclick="${x.k === 'task' ? `viewItem('${x.id}')` : x.spId ? `location.hash='sp/${x.spId}'` : `evForm('${x.id}')`}">${x.slot ? `<span class="wk-sl">${esc(x.slot)}</span> ` : ''}<b>${esc(x.title)}</b>${x.ch ? `<div class="wk-ch">${esc(x.ch)}</div>` : ''}</div>`,
+                `<div class="cp cp-${x.k} wk-p" draggable="true" data-cal-k="${x.k}" data-cal-id="${esc(x.id)}"${x.spId ? ` data-cal-sp="${esc(x.spId)}"` : ''} onclick="${x.k === 'task' ? `viewItem('${x.id}')` : x.spId ? `location.hash='sp/${x.spId}'` : `evForm('${x.id}')`}">${x.slot ? `<span class="wk-sl">${esc(x.slot)}</span> ` : ''}<b>${esc(x.title)}</b>${x.ch ? `<div class="wk-ch">${esc(x.ch)}</div>` : ''}</div>`,
             )
             .join('') || ''
         }${dayAv.map((a) => `<div class="cp cp-avail wk-p" onclick="availForm('${a.id}')">${esc(a.who)} · ${esc(a.av)}</div>`).join('')}${!items.length && !dayAv.length ? '<div class="mut sm">—</div>' : ''}</div>`,
@@ -2485,56 +2781,47 @@ function availPage() {
     body = `<div class="wk">${daysHtml.join('')}</div>`;
   } else {
     const dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(),
+      { itemsByDay } = calBuildRange(iso(y, m, 1), iso(y, m, dim), es),
       rows = [];
     for (let d = 1; d <= dim; d++) {
       const D = iso(y, m, d),
-        items = calItemsOn(D),
-        dayAv = CAL_L.avail ? es.filter((e) => covers(e, D)) : [];
+        items = itemsByDay.get(D) || [],
+        dayAv = CAL_L.avail ? es.filter((e) => covers(e, D) && e.av !== 'Available') : [];
       if (!items.length && !dayAv.length) continue;
+      const nU = dayAv.filter((a) => a.av === 'Unavailable').length,
+        nL = dayAv.filter((a) => a.av === 'Limited').length,
+        avSummary = [nU ? `${nU} unavailable` : '', nL ? `${nL} limited` : ''].filter(Boolean).join(', ');
+      const avGroup = dayAv.length
+        ? `<details class="ag-av"><summary><span class="cal-dot"></span><span>Team availability</span><span class="mut sm">(${avSummary})</span></summary><div class="ag-avl">${dayAv
+            .map(
+              (a) =>
+                `<div class="cal-it cal-k-avail" onclick="availForm('${a.id}')"><div class="cal-itm"><b>${esc(a.who)}</b> <span class="tag ${a.av === 'Unavailable' ? 'bad' : 'warn'}">${a.av}</span> <span class="mut sm">${a.type === 'Others' && a.oth ? esc(a.oth) : esc(a.type)}${a.rem ? ' · ' + esc(a.rem) : ''}</span></div></div>`,
+            )
+            .join('')}</div></details>`
+        : '';
       rows.push(
         `<div class="ag-d"><div class="ag-dt${D === TODAY ? ' td' : ''}"><b>${d}</b><span>${new Date(D + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}</span></div><div class="ag-b">${items
           .map(
             (x) =>
               `<div class="cal-it cal-k-${x.k}" onclick="${x.k === 'task' ? `viewItem('${x.id}')` : x.spId ? `location.hash='sp/${x.spId}'` : `evForm('${x.id}')`}"><span class="cal-dot"></span><div class="cal-itm"><b>${esc(x.title)}</b>${x.slot ? ` <span class="tag">${esc(x.slot)}</span>` : ''}${x.ch ? ` <span class="tag">${esc(x.ch)}</span>` : ''}</div></div>`,
           )
-          .join(
-            '',
-          )}${dayAv.map((a) => `<div class="cal-it cal-k-avail" onclick="availForm('${a.id}')"><span class="cal-dot"></span><div class="cal-itm"><b>${esc(a.who)}</b> <span class="tag ${a.av === 'Unavailable' ? 'bad' : a.av === 'Limited' ? 'warn' : 'ok'}">${a.av}</span> <span class="mut sm">${a.type === 'Others' && a.oth ? esc(a.oth) : esc(a.type)}</span></div></div>`).join('')}</div></div>`,
+          .join('')}${avGroup}</div></div>`,
       );
     }
     body = rows.length
       ? `<div class="ag">${rows.join('')}</div>`
       : '<div class="empty">Nothing scheduled for the selected layers in ' + MN + '.</div>';
   }
-  const li = (e) =>
-    `<tr data-q="${esc([e.who, e.type, e.oth, e.av, e.rem].join(' ').toLowerCase())}" data-fw="${esc(e.who)}" data-ft="${esc(e.type)}" data-fa="${esc(e.av)}"><td><b>${esc(e.who)}</b></td><td>${e.type === 'Others' && e.oth ? 'Others: ' + esc(e.oth) : e.type}</td><td>${fdate(e.start)}${e.end ? ' – ' + fdate(e.end) : ''}</td><td><span class="tag ${e.av === 'Unavailable' ? 'bad' : e.av === 'Limited' ? 'warn' : 'ok'}">${e.av}</span></td><td class="sm">${ME === e.who ? esc(e.det) : ''} ${esc(e.rem)}</td><td class="tact"><button class="g" data-ic="edit" aria-label="Edit" title="Edit" onclick="availForm('${e.id}')">${IC_EDIT_SVG}</button> <button class="g bad" data-ic="del" aria-label="Delete" title="Delete" onclick="delAv('${e.id}')">${IC_DEL_SVG}</button></td></tr>`;
-  return `<div class="hd"><h2>Calendar</h2><div class="row"><select data-av aria-label="Filter by person"><option value="">Everyone</option>${PPL.map((p) => `<option ${AV.who === p[0] ? 'selected' : ''}>${p[0]}</option>`).join('')}</select><button class="g" onclick="availForm('')">+ Add availability</button><button class="p" onclick="evForm('')">+ Add event / post</button></div></div>
+  const calAdd = addMenu('Add', [
+    ['Event / social post', "evForm('')"],
+    ['Team availability', "availForm('')"],
+  ]);
+  return `<div class="hd"><h2>Calendar</h2></div>
  <div class="cal-bar">
    <div class="cal-layers" role="group" aria-label="Calendar layers">${layers.map(([k, l]) => `<button type="button" class="cl-pill cl-${k}${CAL_L[k] ? ' on' : ''}" aria-pressed="${CAL_L[k]}" onclick="calToggle('${k}')"><i></i>${l}</button>`).join('')}</div>
-   <div class="cal-presets" role="group" aria-label="Quick views">${presets.map(([k, l]) => `<button type="button" class="g sm${(!k && activeCount === layers.length) || (k && onlyKey === k) ? ' on' : ''}" onclick="calPreset('${k}')">${l}</button>`).join('')}</div>
+   <div class="cal-ctl"><select data-av aria-label="Filter by person"><option value="">Everyone</option>${PPL.map((p) => `<option ${AV.who === p[0] ? 'selected' : ''}>${p[0]}</option>`).join('')}</select>${calAdd}</div>
  </div>
- <div class="card"><div class="cal-nav"><span class="row"><button class="g" aria-label="Previous" onclick="calShift(-1)">${I('<path d="M15 18l-6-6 6-6"/>')}</button><button class="g sm" onclick="calToday()">Today</button><button class="g" aria-label="Next" onclick="calShift(1)">${I('<path d="M9 18l6-6-6-6"/>')}</button></span><b>${MN}</b><span class="seg" role="group" aria-label="Calendar view"><button type="button" class="${AV.view === 'month' ? 'on' : ''}" onclick="AV.view='month';render()">Month</button><button type="button" class="${AV.view === 'week' ? 'on' : ''}" onclick="AV.view='week';render()">Week</button><button type="button" class="${AV.view === 'agenda' ? 'on' : ''}" onclick="AV.view='agenda';render()">Agenda</button></span></div>${body}</div>
- ${
-   CAL_L.avail
-     ? `<div class="sec"><span>Availability Entries <span class="sec-n">${es.length}</span></span></div><div class="card np"><div class="tfb">${
-         !AV.who
-           ? `<select class="tf" data-k="fw" aria-label="Filter by name"><option value="">All names</option>${[
-               ...new Set(es.map((e) => e.who)),
-             ]
-               .sort()
-               .map((x) => `<option value="${esc(x)}">${esc(x)}</option>`)
-               .join('')}</select>`
-           : ''
-       }<select class="tf" data-k="ft" aria-label="Filter by type"><option value="">All types</option>${AT.map((x) => `<option value="${x}">${x}</option>`).join('')}</select><select class="tf" data-k="fa" aria-label="Filter by availability"><option value="">All availability</option>${AL.map((x) => `<option value="${x}">${x}</option>`).join('')}</select><span class="mut sm tcnt"></span></div><div class="wrap tt" data-tk="avail"><table><tr><th>Name</th><th>Type</th><th>Dates</th><th>Availability</th><th>Details</th><th></th></tr>${
-         es
-           .slice()
-           .sort((a, b) => a.start.localeCompare(b.start))
-           .map(li)
-           .join('') ||
-         '<tr class="tnone"><td colspan=6 class="mut">No entries yet. Use “+ Add availability” to record exam or travel dates.</td></tr>'
-       }<tr class="tnone tmiss" hidden><td colspan=6 class="mut">No entries match your filters.</td></tr></table></div></div>`
-     : ''
- }`;
+ <div class="card"><div class="cal-nav"><span class="row"><button class="g" aria-label="Previous" onclick="calShift(-1)">${I('<path d="M15 18l-6-6 6-6"/>')}</button><button class="g sm" onclick="calToday()">Today</button><button class="g" aria-label="Next" onclick="calShift(1)">${I('<path d="M9 18l6-6-6-6"/>')}</button></span><b>${MN}</b><span class="seg" role="group" aria-label="Calendar view"><button type="button" class="${AV.view === 'month' ? 'on' : ''}" onclick="AV.view='month';render()">Month</button><button type="button" class="${AV.view === 'week' ? 'on' : ''}" onclick="AV.view='week';render()">Week</button><button type="button" class="${AV.view === 'agenda' ? 'on' : ''}" onclick="AV.view='agenda';render()">Agenda</button></span></div>${body}</div>`;
 }
 /* ---- backup ---- */
 function exp(k) {
@@ -2558,12 +2845,13 @@ function exp(k) {
 function initForm(id) {
   const nw = !id;
   if (nw) id = 'i' + Date.now();
-  const i = nw ? { n: '', lead: [], sup: [], pur: '', out: '', tl: '', ctx: '', xs: [] } : ini(id),
+  const i = nw ? { n: '', cat: 'program', lead: [], sup: [], pur: '', out: '', tl: '', ctx: '', xs: [] } : ini(id),
     P = PPL.map((p) => p[0]);
   form(
     nw ? 'Add initiative' : 'Edit initiative',
     [
       ['n', 'Initiative name'],
+      ['cat', 'Category', 'selv', INIT_CAT_OPTS],
       ['lead', 'PIC(s)', 'ms', P],
       ['sup', 'Supporting team members (people on its tasks are added automatically)', 'ms', P],
       ['pur', 'Purpose & objectives', 'ta'],
@@ -2579,12 +2867,13 @@ function initForm(id) {
         ),
       ],
     ],
-    { ...i, sup: i.sup || [], xs: i.xs || [] },
+    { ...i, cat: i.cat || 'program', sup: i.sup || [], xs: i.xs || [] },
     (r) => {
       if (!r.n.trim()) return say('Name required'), false;
       save('inits', {
         id,
         n: r.n.trim(),
+        cat: r.cat || 'program',
         lead: r.lead,
         sup: r.sup,
         pur: r.pur,
@@ -2665,6 +2954,17 @@ function edit(id, init, own) {
   LK = (t.links || []).map((l) => (l.qc ? { ...l, qc: { ...l.qc } } : { ...l }));
   T0 = JSON.parse(JSON.stringify(t));
   lkDraw();
+  $('#dlg')
+    .querySelectorAll('.fpills')
+    .forEach((p) => {
+      p.addEventListener('click', (e) => {
+        const b = e.target.closest('.fpill');
+        if (!b) return;
+        p.dataset.val = b.dataset.v;
+        p.querySelectorAll('.fpill').forEach((x) => x.classList.toggle('on', x === b));
+        p.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    });
   $('#dlg').showModal();
 }
 let LK = [],
@@ -2886,7 +3186,10 @@ function qcTask(id, v) {
   $('#qtn').focus();
 }
 function qcTasks() {
-  const L = S.tasks.filter(pendQC).sort((a, b) => String(a.qcAt || a.upd).localeCompare(String(b.qcAt || b.upd)));
+  // Only show tasks pending QC without QC-flagged links; tasks with QC links are managed in the Documents table below to avoid double-counting.
+  const L = S.tasks
+    .filter((t) => pendQC(t) && !qcOn(t).length)
+    .sort((a, b) => String(a.qcAt || a.upd).localeCompare(String(b.qcAt || b.upd)));
   if (!L.length) return '';
   const rows = L.map((t) => {
     const at = t.qcAt || t.upd,
@@ -3118,10 +3421,19 @@ boot();
   }
   function icn(r) {
     if (!r || r.nodeType !== 1) return;
-    const bs = r.matches('button') ? [r] : r.querySelectorAll('button:not([data-ic]):not(.ib):not(.ebm)');
+    const bs = r.matches('button')
+      ? [r]
+      : r.querySelectorAll('button:not([data-ic]):not(.ib):not(.ebm):not(.cmd-it):not(.fpill)');
     for (let i = 0; i < bs.length; i++) {
       const b = bs[i];
-      if (b.dataset.ic || b.classList.contains('ib') || b.classList.contains('ebm')) continue;
+      if (
+        b.dataset.ic ||
+        b.classList.contains('ib') ||
+        b.classList.contains('ebm') ||
+        b.classList.contains('cmd-it') ||
+        b.classList.contains('fpill')
+      )
+        continue;
       const t = b.textContent,
         k = kind(t);
       if (!k || b.querySelector('svg')) continue;
@@ -3139,3 +3451,656 @@ boot();
   window._icn = icn;
   icn(document.body);
 })();
+/* ---- Cmd/Ctrl + K dynamic search & command palette ---- */
+function buildSearchIndex() {
+  if (_cmdIdx) return _cmdIdx;
+  const idx = [];
+  const push = (kind, title, sub, meta, body, badge, run) =>
+    idx.push({
+      kind,
+      title: String(title || ''),
+      sub: String(sub || ''),
+      tL: String(title || '').toLowerCase(),
+      mL: String(meta || '').toLowerCase(),
+      bL: String(body || '').toLowerCase(),
+      badge: badge || '',
+      run,
+    });
+  // Quick actions & page navigation
+  push('action', 'Add task', 'Create a new action item', 'new item todo action', '', 'Action', () =>
+    edit('', '', ME || ''),
+  );
+  push(
+    'action',
+    'Add event / post',
+    'Add an event, social post, or external meeting',
+    'calendar schedule social',
+    '',
+    'Action',
+    () => evForm(''),
+  );
+  push(
+    'action',
+    'Add availability',
+    'Record exam, travel, or internship dates',
+    'calendar off unavailable limited',
+    '',
+    'Action',
+    () => availForm(''),
+  );
+  push('action', 'Add sponsor', 'Add a new sponsor or partner organisation', 'org partner', '', 'Action', () =>
+    addOrg(),
+  );
+  push('action', 'Add link', 'Save a resource link in Resources', 'url doc bookmark', '', 'Action', () => rlForm(''));
+  push('action', 'Add initiative', 'Create a new tracked initiative', 'project', '', 'Action', () => initForm());
+  push(
+    'action',
+    'View recent activity',
+    'Open the live team activity feed',
+    'log history updates changes',
+    '',
+    'Action',
+    () => activityOpen(),
+  );
+  push(
+    'action',
+    'Weekly update digest',
+    'Generate a copyable WhatsApp / Slack weekly summary',
+    'standup report summary copy digest',
+    '',
+    'Action',
+    () => weeklyDigest(),
+  );
+  push(
+    'action',
+    TASK_VIEW === 'board' ? 'Switch tasks to Table view' : 'Switch tasks to Board view',
+    'Toggle between Kanban board and table layout',
+    'kanban board table view layout tasks',
+    '',
+    'Action',
+    () => setTaskView(TASK_VIEW === 'board' ? 'table' : 'board'),
+  );
+  push(
+    'action',
+    'View completed tasks',
+    'Open the completed action items log',
+    'done finished archive log completed',
+    '',
+    'Action',
+    () => viewLogs(''),
+  );
+  NAV.forEach(([id, , name]) =>
+    push('action', 'Go to ' + name, 'Navigate to ' + name, id + ' page nav', '', 'Page', () => {
+      location.hash = id;
+    }),
+  );
+  // Active tasks (excluding Completed)
+  (S.tasks || []).forEach((t) => {
+    if (done(t)) return;
+    const iname = t.i ? ini(t.i).n : '',
+      dd = dueOf(t),
+      sub = [iname, t.o.join(', ') || 'Unassigned', dd ? sdate(dd) : t.when || ''].filter(Boolean).join(' · ');
+    push(
+      'task',
+      t.n,
+      sub,
+      [iname, t.o.join(' '), (t.s || []).join(' '), t.st, t.p, dd, t.when, over(t) ? 'overdue' : ''].join(' '),
+      [t.d, t.note].join(' '),
+      over(t) ? 'Overdue' : t.st,
+      () => viewItem(t.id),
+    );
+  });
+  // Initiatives
+  INITS.forEach((i) => {
+    const cat = i.cat && INIT_CATS[i.cat] ? INIT_CATS[i.cat].label : '';
+    push(
+      'init',
+      i.n,
+      [cat, i.lead.join(', '), i.tl].filter(Boolean).join(' · '),
+      [i.id, cat, i.lead.join(' '), (i.xs || []).join(' ')].join(' '),
+      [i.pur, i.out, i.ctx].join(' '),
+      istat(i.id),
+      () => {
+        location.hash = 'init/' + i.id;
+      },
+    );
+  });
+  // Sponsors
+  (S.sponsors || []).forEach((s) => {
+    const engs = (s.eng || []).map((e) => elbl(e)).join(' '),
+      dlvs = (s.dlv || []).map((d) => d.n).join(' '),
+      logs = (s.log || []).map((l) => [l.sum, l.com, l.dec].join(' ')).join(' ');
+    push(
+      'sponsor',
+      s.n,
+      [s.tier, 'PIC: ' + s.lia].filter(Boolean).join(' · '),
+      [s.sh, s.tier, s.lia, engs].join(' '),
+      [s.notes, dlvs, logs].join(' '),
+      s.tier,
+      () => {
+        location.hash = 'sp/' + s.id;
+      },
+    );
+  });
+  // Calendar events & synced sponsor meetings
+  (S.events || []).forEach((e) => {
+    push(
+      'cal',
+      e.title,
+      [fdate(e.start), e.slot, e.ch].filter(Boolean).join(' · '),
+      [e.type, e.start, e.slot, e.ch, (e.who || []).join(' '), e.i ? ini(e.i).n : ''].join(' '),
+      e.note || '',
+      e.type,
+      () => {
+        AV.y = +e.start.slice(0, 4);
+        AV.m = +e.start.slice(5, 7) - 1;
+        AV.sel = e.start;
+        location.hash = 'avail';
+        render();
+      },
+    );
+  });
+  (S.sponsors || []).forEach((s) => {
+    (s.log || []).forEach((l) => {
+      if (l.ch !== 'Meeting' || !l.d) return;
+      push(
+        'cal',
+        (s.sh || s.n) + ' — Meeting',
+        [fdate(l.d), l.slot, l.sum].filter(Boolean).join(' · '),
+        ['meeting sponsor', s.n, l.d, ppl(l.ppl).join(' ')].join(' '),
+        [l.sum, l.kp, l.dec].join(' '),
+        'Meeting',
+        () => {
+          AV.y = +l.d.slice(0, 4);
+          AV.m = +l.d.slice(5, 7) - 1;
+          AV.sel = l.d;
+          location.hash = 'avail';
+          render();
+        },
+      );
+    });
+  });
+  // Team availability entries
+  (S.avail || []).forEach((a) => {
+    if (!a || !a.start) return;
+    const reason = a.type === 'Others' && a.oth ? a.oth : a.type;
+    push(
+      'cal',
+      `${a.who} — ${a.av} (${reason})`,
+      `${fdate(a.start)}${a.end && a.end !== a.start ? ' – ' + fdate(a.end) : ''}`,
+      ['availability off', a.who, a.av, reason, a.start, a.end || ''].join(' '),
+      a.rem || '',
+      a.av,
+      () => {
+        AV.y = +a.start.slice(0, 4);
+        AV.m = +a.start.slice(5, 7) - 1;
+        AV.sel = a.start;
+        location.hash = 'avail';
+        render();
+      },
+    );
+  });
+  // Links & QC docs
+  (S.tasks || []).forEach((t) => {
+    (t.links || []).forEach((l) => {
+      if (!l || !l.url) return;
+      push(
+        'link',
+        lkName(l),
+        'On: ' + t.n,
+        [l.url, t.n, l.qc && l.qc.on ? 'qc ' + l.qc.st : ''].join(' '),
+        (l.qc && l.qc.note) || '',
+        l.qc && l.qc.on ? l.qc.st : 'Link',
+        () => viewLink(t.id, l.id),
+      );
+    });
+  });
+  (S.links || []).forEach((l) => {
+    if (!l || !l.url) return;
+    push(
+      'link',
+      lkName(l),
+      'Resources link',
+      [l.url, l.qc && l.qc.on ? 'qc ' + l.qc.st : ''].join(' '),
+      (l.qc && l.qc.note) || '',
+      l.qc && l.qc.on ? l.qc.st : 'Link',
+      () => viewLink('', l.id),
+    );
+  });
+  // People (team roster + directory)
+  PPL.forEach(([name, role]) => {
+    push('person', name, role, 'team member roster ' + role, '', 'Profile', () => {
+      location.hash = 'me/' + encodeURIComponent(name);
+    });
+  });
+  (S.gloss || []).forEach((x) => {
+    if (x.k !== 'person') return;
+    if (PPL_SET.has(x.pref) || PPL_SET.has(x.name)) return;
+    push(
+      'person',
+      x.name,
+      [x.grp, x.uni, x.email].filter(Boolean).join(' · '),
+      [x.pref, x.grp, x.uni, x.email, x.phone].join(' '),
+      '',
+      'Directory',
+      () => {
+        location.hash = 'gloss';
+        setTimeout(() => {
+          const inp = $('main .gtb .tq');
+          if (inp) {
+            inp.value = x.name;
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        }, 20);
+      },
+    );
+  });
+  _cmdIdx = idx;
+  return idx;
+}
+function cmdOpen() {
+  const d = $('#dlg');
+  if (d.open && d.querySelector('.cmd')) return d.close();
+  d.classList.remove('drawer');
+  _cmdIdx = null;
+  const cats = [
+    ['', 'All'],
+    ['action', 'Actions'],
+    ['task', 'Tasks'],
+    ['init', 'Initiatives'],
+    ['sponsor', 'Sponsors'],
+    ['cal', 'Calendar'],
+    ['link', 'Links'],
+    ['person', 'People'],
+  ];
+  let cat = '',
+    sel = 0,
+    hits = [];
+  d.innerHTML = `<div class="cmd"><div class="cmd-in">${I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>')}<input id="cmd_q" type="search" placeholder="Search tasks, sponsors, calendar, people, or type an action…" aria-label="Global search" autocomplete="off"><kbd>Esc</kbd></div><div class="cmd-cats">${cats.map(([k, l]) => `<button type="button" class="g sm${k === '' ? ' on' : ''}" data-cc="${k}">${l}</button>`).join('')}</div><div class="cmd-res" id="cmd_r" role="listbox"></div><div class="cmd-ft mut sm"><span>↑↓ navigate · Enter open</span><span id="cmd_cnt"></span></div></div>`;
+  const inp = $('#cmd_q'),
+    res = $('#cmd_r'),
+    cnt = $('#cmd_cnt');
+  const score = (it, toks) => {
+    if (!toks.length) return it.kind === 'action' ? 10 : 1;
+    let sc_ = 0;
+    for (let k = 0; k < toks.length; k++) {
+      const tk = toks[k];
+      if (it.tL.startsWith(tk)) sc_ += 100;
+      else if (it.tL.includes(tk)) sc_ += 60;
+      else if (it.mL.includes(tk)) sc_ += 30;
+      else if (it.bL.includes(tk)) sc_ += 10;
+      else return 0;
+    }
+    if (it.kind === 'action') sc_ += 5;
+    return sc_;
+  };
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase(),
+      toks = q ? q.split(/\s+/).filter(Boolean) : [],
+      all = buildSearchIndex();
+    hits = all
+      .filter((it) => !cat || it.kind === cat)
+      .map((it) => [it, score(it, toks)])
+      .filter(([, s]) => s > 0)
+      .sort((a, b) => b[1] - a[1] || a[0].title.localeCompare(b[0].title))
+      .slice(0, q ? 20 : 12)
+      .map(([it]) => it);
+    sel = Math.min(sel, Math.max(0, hits.length - 1));
+    cnt.textContent = hits.length ? `${hits.length} result${hits.length === 1 ? '' : 's'}` : '';
+    res.innerHTML = hits.length
+      ? hits
+          .map(
+            (it, i) =>
+              `<button type="button" class="cmd-it${i === sel ? ' on' : ''}" role="option" aria-selected="${i === sel}" data-ci="${i}"><div class="cmd-im"><b>${esc(it.title)}</b>${it.sub ? `<div class="mut sm">${esc(it.sub)}</div>` : ''}</div>${it.badge ? `<span class="tag">${esc(it.badge)}</span>` : ''}</button>`,
+          )
+          .join('')
+      : '<div class="empty">No matching items found.</div>';
+  };
+  const go = (ix) => {
+    const it = hits[ix];
+    if (!it) return;
+    d.close();
+    it.run();
+  };
+  inp.oninput = () => {
+    sel = 0;
+    draw();
+  };
+  inp.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (hits.length) {
+        sel = (sel + 1) % hits.length;
+        draw();
+        res.querySelector('.cmd-it.on')?.scrollIntoView({ block: 'nearest' });
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (hits.length) {
+        sel = (sel - 1 + hits.length) % hits.length;
+        draw();
+        res.querySelector('.cmd-it.on')?.scrollIntoView({ block: 'nearest' });
+      }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      go(sel);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      d.close();
+    }
+  };
+  res.onclick = (e) => {
+    const b = e.target.closest('.cmd-it');
+    if (b) go(+b.dataset.ci);
+  };
+  d.querySelector('.cmd-cats').onclick = (e) => {
+    const b = e.target.closest('[data-cc]');
+    if (!b) return;
+    cat = b.dataset.cc;
+    d.querySelectorAll('[data-cc]').forEach((x) => x.classList.toggle('on', x === b));
+    sel = 0;
+    draw();
+    inp.focus();
+  };
+  draw();
+  if (!d.open) d.showModal();
+  inp.focus();
+}
+document.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    cmdOpen();
+  } else if (
+    e.key === '/' &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.altKey &&
+    !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') &&
+    !$('#dlg').open
+  ) {
+    e.preventDefault();
+    cmdOpen();
+  }
+});
+
+/* ---- B2: Kanban Board view with drag-and-drop ---- */
+function setTaskView(v) {
+  TASK_VIEW = v === 'board' ? 'board' : 'table';
+  try {
+    localStorage.setItem('ukec_task_view', TASK_VIEW);
+  } catch (e) {}
+  render();
+}
+function taskViewToggle() {
+  return `<span class="seg" role="group" aria-label="Task view"><button type="button" class="${TASK_VIEW === 'table' ? 'on' : ''}" onclick="setTaskView('table')">Table</button><button type="button" class="${TASK_VIEW === 'board' ? 'on' : ''}" onclick="setTaskView('board')">Board</button></span>`;
+}
+function taskViewRender(list, full, own_, empty, doneList) {
+  if (TASK_VIEW !== 'board') return ttable(list, full, own_, empty);
+  return kbBoard(list, full, doneList || []);
+}
+function kbBoard(list, full, doneList) {
+  // Include live tasks plus Pending QC tasks belonging to the same scope, and recent completed items.
+  const cols = ST.map((st) => {
+    let items = [];
+    if (st === 'Completed') {
+      items = (doneList || [])
+        .slice()
+        .sort((a, b) => (b.doneAt || b.upd || '').localeCompare(a.doneAt || a.upd || ''))
+        .slice(0, 6);
+    } else if (st === 'Pending QC') {
+      const ids = new Set(list.map((t) => t.id));
+      items = S.tasks.filter(
+        (t) =>
+          pendQC(t) &&
+          (ids.has(t.id) ||
+            (full
+              ? !DASH_MINE || !ME || t.o.includes(ME) || t.s.includes(ME)
+              : list.length
+                ? t.i === list[0].i
+                : false)),
+      );
+    } else {
+      items = urgSort(list.filter((t) => t.st === st));
+    }
+    const cards = items
+      .map((t) => {
+        const { c, ic } = ci(t.i),
+          ov = over(t),
+          dd = dueOf(t),
+          dl = apxOf(t.when) ? esc(t.when.replace(/ \d{4}$/, '')) : dd ? sdate(dd) : esc(t.when || '');
+        return `<div class="kb-c${ov ? ' ov' : ''}${done(t) ? ' dn' : ''}" draggable="true" data-kb-id="${esc(t.id)}" onclick="viewItem('${esc(t.id)}')">
+          <div class="kb-ct">${esc(t.n)}</div>
+          ${full && t.i ? `<div class="kb-ci" style="--c:${c}">${ic}<span>${esc(ini(t.i).n)}</span></div>` : ''}
+          <div class="kb-ft">
+            <span class="kb-av">${t.o.length ? t.o.slice(0, 2).map(av).join('') : '<span class="mut sm">Unassigned</span>'}</span>
+            <span class="kb-meta">${t.p === 'High' ? '<span class="tpri hi">High</span>' : ''}${dl ? `<span class="sm${ov ? ' redt' : ' mut'}">${dl}</span>` : ''}</span>
+          </div>
+        </div>`;
+      })
+      .join('');
+    return `<div class="kb-col" data-kb-st="${esc(st)}"><div class="kb-ch"><span class="dst d-${sc(st)}">${esc(st)}</span><span class="sec-n">${st === 'Completed' ? (doneList || []).length : items.length}</span></div><div class="kb-list">${cards || `<div class="kb-em mut sm">${st === 'Completed' ? 'Drop here to complete' : 'Empty'}</div>`}</div></div>`;
+  }).join('');
+  return `<div class="kb">${cols}</div>`;
+}
+function kbDragInit() {
+  const kb = $('main .kb');
+  if (!kb || kb.dataset.drag) return;
+  kb.dataset.drag = '1';
+  let dragId = '';
+  kb.addEventListener('dragstart', (e) => {
+    const card = e.target.closest('.kb-c[data-kb-id]');
+    if (!card) return;
+    dragId = card.dataset.kbId;
+    card.classList.add('dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragId);
+    }
+  });
+  kb.addEventListener('dragend', () => {
+    dragId = '';
+    kb.querySelectorAll('.dragging,.drop-over').forEach((el) => el.classList.remove('dragging', 'drop-over'));
+  });
+  kb.addEventListener('dragover', (e) => {
+    const col = e.target.closest('.kb-col[data-kb-st]');
+    if (!col || !dragId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    kb.querySelectorAll('.drop-over').forEach((el) => {
+      if (el !== col) el.classList.remove('drop-over');
+    });
+    col.classList.add('drop-over');
+  });
+  kb.addEventListener('dragleave', (e) => {
+    const col = e.target.closest('.kb-col[data-kb-st]');
+    if (col && !col.contains(e.relatedTarget)) col.classList.remove('drop-over');
+  });
+  kb.addEventListener('drop', (e) => {
+    const col = e.target.closest('.kb-col[data-kb-st]');
+    if (!col) return;
+    e.preventDefault();
+    col.classList.remove('drop-over');
+    const id = dragId || (e.dataTransfer && e.dataTransfer.getData('text/plain')) || '';
+    dragId = '';
+    const nv = col.dataset.kbSt,
+      t = S.tasks.find((x) => x.id === id);
+    if (!t || !nv || t.st === nv) return;
+    setSt(t, nv);
+    if (nv === 'Completed')
+      (t.links || []).forEach(
+        (l) => l.qc && l.qc.on && (l.qc = { ...l.qc, st: 'Pass', on: false, by: ME || 'Someone', at: TODAY }),
+      );
+    save('tasks', t);
+    logIt('moved “' + t.n + '” to ' + nv, t.id);
+    say(nv === 'Completed' ? 'Marked completed: ' + t.n : 'Moved to ' + nv);
+    render();
+  });
+}
+
+/* ---- B1: Live Activity Feed Drawer ---- */
+function actUnread() {
+  let seen = '';
+  try {
+    seen = localStorage.getItem('ukec_log_seen') || '';
+  } catch (e) {}
+  if (!seen) return Math.min((S.log || []).length, 99);
+  return (S.log || []).filter((x) => String(x.t || '') > seen && (!ME || x.who !== ME)).length;
+}
+function activityOpen() {
+  try {
+    localStorage.setItem('ukec_log_seen', new Date().toISOString());
+  } catch (e) {}
+  const d = $('#dlg');
+  d.classList.add('drawer');
+  const whoOpts = [...new Set((S.log || []).map((x) => x.who).filter(Boolean))].sort();
+  d.innerHTML = `<div class="drw-h"><h3 style="margin:0">Recent Activity</h3><button type="button" class="g" id="act_x" aria-label="Close">✕</button></div>
+    <div class="drw-f"><input type="search" id="act_q" placeholder="Filter activity…" aria-label="Filter activity"><select id="act_w" aria-label="Filter by person"><option value="">Everyone</option>${whoOpts.map((w) => `<option>${esc(w)}</option>`).join('')}</select></div>
+    <div class="drw-b" id="act_b"></div>`;
+  const draw = () => {
+    const q = ($('#act_q').value || '').trim().toLowerCase(),
+      w = $('#act_w').value,
+      items = (S.log || [])
+        .filter((x) => (!w || x.who === w) && (!q || ((x.who || '') + ' ' + (x.text || '')).toLowerCase().includes(q)))
+        .slice()
+        .sort((a, b) => String(b.t || '').localeCompare(String(a.t || '')))
+        .slice(0, 80);
+    if (!items.length) {
+      $('#act_b').innerHTML = '<div class="empty">No activity logged yet.</div>';
+      return;
+    }
+    const groups = new Map();
+    items.forEach((x) => {
+      const day = String(x.t || '').slice(0, 10) || 'Earlier';
+      if (!groups.has(day)) groups.set(day, []);
+      groups.get(day).push(x);
+    });
+    $('#act_b').innerHTML = [...groups.entries()]
+      .map(([day, list]) => {
+        const lbl = day === TODAY ? 'Today' : day.length === 10 ? fdate(day) : day;
+        return `<div class="drw-g"><div class="drw-d">${esc(lbl)}</div>${list
+          .map((x) => {
+            const tm = String(x.t || '').slice(11, 16),
+              hasTask = x.tid && S.tasks.some((t) => t.id === x.tid);
+            return `<div class="drw-i${hasTask ? ' click' : ''}"${hasTask ? ` onclick="$('#dlg').close();viewItem('${esc(x.tid)}')"` : ''}>${PPL_SET.has(x.who) ? av(x.who) : `<span class="av av0">${esc((x.who || '?')[0])}</span>`}<div class="drw-m"><b>${esc(x.who || 'Someone')}</b> ${esc(x.text || '')}${tm ? `<div class="mut sm">${tm}</div>` : ''}</div></div>`;
+          })
+          .join('')}</div>`;
+      })
+      .join('');
+  };
+  $('#act_q').oninput = draw;
+  $('#act_w').onchange = draw;
+  $('#act_x').onclick = () => d.close();
+  d.addEventListener(
+    'close',
+    () => {
+      d.classList.remove('drawer');
+      const dot = $('main .act-dot');
+      if (dot) dot.remove();
+    },
+    { once: true },
+  );
+  draw();
+  if (!d.open) d.showModal();
+}
+
+/* ---- B4: Weekly Update Digest Generator (WhatsApp / Markdown) ---- */
+function buildWeeklyText(fmt) {
+  const b = (s) => (fmt === 'md' ? `**${s}**` : `*${s}*`),
+    h = (s) => (fmt === 'md' ? `### ${s}` : `*${s}*`),
+    addDays = (n) => new Date(TODAY_MS + n * 864e5).toISOString().slice(0, 10),
+    weekAgo = addDays(-7),
+    weekAhead = addDays(7),
+    done7 = S.tasks.filter((t) => done(t) && (t.doneAt || t.upd || '') >= weekAgo),
+    due7 = urgSort(
+      S.tasks.filter((t) => live(t) && !over(t) && dueOf(t) && dueOf(t) >= TODAY && dueOf(t) <= weekAhead),
+    ),
+    late = urgSort(S.tasks.filter((t) => live(t) && (over(t) || t.st === 'Blocked'))),
+    inQc = S.tasks.filter(waiting),
+    spDue = spItems('').filter((x) => x.due && x.due <= weekAhead),
+    av7 = (S.avail || []).filter((e) => e.av !== 'Available' && e.start <= weekAhead && (e.end || e.start) >= TODAY),
+    totPct = S.tasks.length ? Math.round((100 * S.tasks.filter(done).length) / S.tasks.length) : 0;
+  const lines = [
+    `${b('UKECareers Weekly Update')} (${fdate(TODAY)})`,
+    `Overall progress: ${totPct}% (${S.tasks.filter(done).length}/${S.tasks.length} tasks done)`,
+    '',
+    `${h(`Completed (last 7 days) — ${done7.length}`)}`,
+    ...(done7.length
+      ? done7.slice(0, 12).map((t) => `• ${t.n}${t.o.length ? ` (${t.o.join(', ')})` : ''}`)
+      : ['• None logged']),
+    '',
+    `${h(`Due this week — ${due7.length + spDue.length}`)}`,
+    ...(due7.length || spDue.length
+      ? [
+          ...due7.slice(0, 12).map((t) => `• ${t.n} — ${sdate(dueOf(t))}${t.o.length ? ` (${t.o.join(', ')})` : ''}`),
+          ...spDue.map(
+            (x) => `• [Sponsor] ${x.s.n}: ${x.n} — ${sdate(x.due)}${x.who.length ? ` (${x.who.join(', ')})` : ''}`,
+          ),
+        ]
+      : ['• Nothing due in the next 7 days']),
+    '',
+    `${h(`Overdue / Blocked — ${late.length}`)}`,
+    ...(late.length
+      ? late
+          .slice(0, 10)
+          .map(
+            (t) =>
+              `• ${t.n} — ${t.st === 'Blocked' ? 'Blocked' : -days(dueOf(t)) + 'd overdue'}${t.o.length ? ` (${t.o.join(', ')})` : ''}`,
+          )
+      : ['• None']),
+  ];
+  if (inQc.length) {
+    lines.push(
+      '',
+      `${h(`Waiting in QC — ${inQc.length}`)}`,
+      ...inQc.slice(0, 8).map((t) => {
+        const at = qcSince(t) || t.qcAt || t.upd,
+          age = at ? -days(at) : 0;
+        return `• ${t.n}${age > QC_DAYS ? ` (${age}d in QC!)` : ''}`;
+      }),
+    );
+  }
+  if (av7.length) {
+    lines.push(
+      '',
+      `${h('Team availability (next 7 days)')}`,
+      ...av7.map(
+        (e) =>
+          `• ${e.who}: ${e.av} (${e.type === 'Others' && e.oth ? e.oth : e.type}, ${sdate(e.start)}${e.end && e.end !== e.start ? '–' + sdate(e.end) : ''})`,
+      ),
+    );
+  }
+  return lines.join('\n');
+}
+function weeklyDigest() {
+  const d = $('#dlg');
+  let fmt = 'wa';
+  d.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:var(--space-sm)"><h3 style="margin:0">Weekly Update Digest</h3><span class="seg" role="group" aria-label="Digest format"><button type="button" class="on" data-df="wa">WhatsApp</button><button type="button" data-df="md">Markdown</button></span></div>
+    <p class="mut sm" style="margin:0 0 var(--space-sm)">Ready to paste into your committee chat. Edit below if needed before copying.</p>
+    <textarea id="wd_txt" rows="14" class="wd-ta" aria-label="Weekly update text"></textarea>
+    <div class="frow"><button type="button" class="p" id="wd_cp">Copy to clipboard</button><button type="button" class="g" id="wd_x" style="margin-left:auto">Close</button></div>`;
+  const ta = $('#wd_txt');
+  ta.value = buildWeeklyText(fmt);
+  d.querySelectorAll('[data-df]').forEach((b) => {
+    b.onclick = () => {
+      fmt = b.dataset.df;
+      d.querySelectorAll('[data-df]').forEach((x) => x.classList.toggle('on', x === b));
+      ta.value = buildWeeklyText(fmt);
+    };
+  });
+  $('#wd_cp').onclick = () => {
+    const txt = ta.value,
+      ok = () => say('Weekly update copied!'),
+      fb = () => {
+        ta.select();
+        try {
+          document.execCommand('copy');
+          ok();
+        } catch (e) {
+          say('Select the text and copy manually');
+        }
+      };
+    navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt).then(ok, fb) : fb();
+  };
+  $('#wd_x').onclick = () => d.close();
+  if (!d.open) d.showModal();
+}

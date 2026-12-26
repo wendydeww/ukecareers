@@ -2,6 +2,7 @@
 const INITS = [
   {
     id: 'SSD',
+    cat: 'corporate',
     n: 'Sponsors Signing Dinner',
     lead: ['Wendy'],
     tl: '10 Sep 2026 (Office Plan says Aug 2026)',
@@ -10,6 +11,7 @@ const INITS = [
   },
   {
     id: 'SOC',
+    cat: 'digital',
     n: '@UKECareers Social Media Platform',
     lead: ['Adam', 'Matthew', 'Xin Yi'],
     sup: ['Wendy'],
@@ -19,6 +21,7 @@ const INITS = [
   },
   {
     id: 'TAB',
+    cat: 'digital',
     n: 'UKECareers Website',
     lead: ['Adam'],
     sup: ['Ashton'],
@@ -28,6 +31,7 @@ const INITS = [
   },
   {
     id: 'TOWN',
+    cat: 'digital',
     n: 'Career Town Hall 2026/27: National Talent Report',
     lead: ['Sofea', 'Olivia', 'Keiff'],
     sup: ['Wendy', 'Ashton'],
@@ -37,6 +41,7 @@ const INITS = [
   },
   {
     id: 'BMS',
+    cat: 'program',
     n: 'BMS x UKEC: Young Professionals Mentorship Programme',
     lead: ['Ashton', 'Wendy'],
     tl: 'Initiation Day Nov 2026 (KCL); programme starts Dec 2026',
@@ -45,6 +50,7 @@ const INITS = [
   },
   {
     id: 'FINLIT',
+    cat: 'program',
     n: 'Financial Literacy (FinLit) 2027',
     lead: ['Zulaikha'],
     tl: 'Outreach early Dec 2026; event Feb 2027 (TBC)',
@@ -53,6 +59,7 @@ const INITS = [
   },
   {
     id: 'CASE',
+    cat: 'program',
     n: 'UKEC Case Challenge 2027',
     lead: ['Yi Lingg'],
     tl: 'Collaborator outreach Jul–Nov 2026; event Feb–Mar 2027 (TBC); report Apr 2027',
@@ -61,6 +68,7 @@ const INITS = [
   },
   {
     id: 'RCE',
+    cat: 'corporate',
     n: 'Regional Career Events (RCE)',
     lead: ['Olivia'],
     tl: 'Dec 2026 planning; events Late Jan–Mar 2027',
@@ -69,6 +77,7 @@ const INITS = [
   },
   {
     id: 'CCBF',
+    cat: 'compass',
     n: 'Career Compass: Banking & Finance Day',
     lead: ['Ronan'],
     tl: 'Late Jan – Mar 2027 (virtual, 2 hours)',
@@ -77,6 +86,7 @@ const INITS = [
   },
   {
     id: 'CCLC',
+    cat: 'compass',
     n: 'Career Compass: Legal & Consulting Day',
     lead: ['Alisha'],
     tl: 'Late Jan – Mar 2027 (virtual, 2 hours)',
@@ -85,6 +95,7 @@ const INITS = [
   },
   {
     id: 'CCET',
+    cat: 'compass',
     n: 'Career Compass: Engineering & Technology Day',
     lead: ['Jonathan'],
     tl: 'Late Jan – Mar 2027 (virtual, 2 hours)',
@@ -93,6 +104,7 @@ const INITS = [
   },
   {
     id: 'TMCF',
+    cat: 'fair',
     n: 'UKEC x GRADUAN: The Malaysian Career Fair 2027',
     lead: ['Wendy', 'Ashton'],
     tl: '2–4 Apr 2027, Royal Lancaster London',
@@ -101,6 +113,7 @@ const INITS = [
   },
   {
     id: 'SMCS',
+    cat: 'fair',
     n: 'Scotland Malaysian Career Summit (SMCS)',
     lead: ['Sofea'],
     tl: 'c. 10 Apr 2027',
@@ -109,6 +122,7 @@ const INITS = [
   },
   {
     id: 'EXP',
+    cat: 'corporate',
     n: 'Industrial Exploration Programme',
     lead: [],
     tl: 'Summer 2027 (Jul–Aug), Malaysia',

@@ -142,16 +142,17 @@ test('central calendar shows seeded Excel events, sponsor meetings, and layer to
     AV.y = 2026;
     AV.m = 11; // Dec 2026
     AV.sel = '2026-12-03';
+    S.avail.push({ id: 'avt', who: 'Ashton', type: 'Exam', start: '2026-12-03', end: '', av: 'Unavailable', rem: '' });
     location.hash = 'avail';
   });
   await expect(page.locator('main')).toContainText('Gamuda');
-  await page.getByRole('button', { name: 'Events only' }).click();
-  await expect(page.locator('.cl-ev')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.cl-soc').click();
   await expect(page.locator('.cl-soc')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('main')).toContainText('PAN');
-  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await page.locator('.cl-soc').click();
+  await expect(page.locator('.cl-soc')).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Agenda' }).click();
   await expect(page.locator('.ag')).toContainText('CAREER COMPASS 3 THEMES REVEAL');
+  await expect(page.locator('.ag-av summary')).toContainText('1 unavailable');
 });
 
 test('CASE initiative shows external partners and viewItem supports inline updates', async ({ page }) => {
@@ -164,4 +165,91 @@ test('CASE initiative shows external partners and viewItem supports inline updat
   await expect(page.locator('#dlg')).toContainText('Quick progress update');
   await page.locator('#vi_st').selectOption('Blocked');
   expect(await page.evaluate(() => S.tasks.find((t) => t.id === 'tvi').st)).toBe('Blocked');
+});
+
+test('Cmd/Ctrl+K search indexes live data, includes quick actions, and excludes completed tasks', async ({ page }) => {
+  await addTask(page, { id: 'tact1', n: 'Unique Active Task', st: 'In Progress' });
+  await addTask(page, { id: 'tdone1', n: 'Unique Finished Task', st: 'Completed' });
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('#cmd_q')).toBeVisible();
+  await expect(page.locator('#cmd_r')).toContainText('Add task');
+  await page.fill('#cmd_q', 'Unique');
+  await expect(page.locator('#cmd_r')).toContainText('Unique Active Task');
+  await expect(page.locator('#cmd_r')).not.toContainText('Unique Finished Task');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#dlg')).not.toBeVisible();
+});
+
+test('availability form supports 1-tap pills and pre-filled date ranges', async ({ page }) => {
+  await page.evaluate(() => availForm('', '2026-12-10', '2026-12-14'));
+  await expect(page.locator('#f_start')).toHaveValue('2026-12-10');
+  await expect(page.locator('#f_end')).toHaveValue('2026-12-14');
+  await page.locator('#f_av .fpill', { hasText: 'Limited' }).click();
+  await page.locator('#f_type .fpill', { hasText: 'Travel' }).click();
+  await page.click('#f_ok');
+  const saved = await page.evaluate(() => S.avail.find((a) => a.start === '2026-12-10' && a.end === '2026-12-14'));
+  expect(saved.av).toBe('Limited');
+  expect(saved.type).toBe('Travel');
+});
+
+test('QC Panel does not double-count Pending QC tasks that already have QC-flagged links', async ({ page }) => {
+  await addTask(page, {
+    id: 'tq_dup',
+    n: 'Single QC Entry Task',
+    st: 'Pending QC',
+    links: [
+      { id: 'lq_dup', url: 'https://example.com', label: 'Deck', qc: { on: true, st: 'Pending QC', at: '2026-12-26' } },
+    ],
+  });
+  await page.evaluate(() => (location.hash = 'qc'));
+  await expect(page.locator('main tr', { hasText: 'Single QC Entry Task' })).toHaveCount(1);
+});
+
+test('Board view toggle, Activity drawer, Weekly digest, and Calendar reschedule work', async ({ page }) => {
+  await addTask(page, { id: 'tkb', n: 'Board Test Task', st: 'In Progress', due: '2026-12-15' });
+  // B2: Board view
+  await page.getByRole('button', { name: 'Board' }).click();
+  await expect(page.locator('.kb-col')).toHaveCount(5);
+  await expect(page.locator('.kb-c', { hasText: 'Board Test Task' })).toBeVisible();
+  await page.getByRole('button', { name: 'Table' }).click();
+  await expect(page.locator('.kb')).toHaveCount(0);
+
+  // B1: Activity Feed drawer
+  await page.evaluate(() => logIt('tested activity drawer', 'tkb'));
+  await page.getByRole('button', { name: /Activity/ }).click();
+  await expect(page.locator('#dlg.drawer')).toBeVisible();
+  await expect(page.locator('#act_b')).toContainText('tested activity drawer');
+  await page.click('#act_x');
+
+  // B4: Weekly Update Digest
+  await page.getByRole('button', { name: /Weekly update/ }).click();
+  await expect(page.locator('#wd_txt')).toHaveValue(/\*UKECareers Weekly Update\*/);
+  await page.locator('[data-df="md"]').click();
+  await expect(page.locator('#wd_txt')).toHaveValue(/\*\*UKECareers Weekly Update\*\*/);
+  await page.click('#wd_x');
+
+  // B3: Calendar reschedule
+  await page.evaluate(() => calReschedule('task', 'tkb', '', '2026-12-20'));
+  expect(await page.evaluate(() => S.tasks.find((t) => t.id === 'tkb').due)).toBe('2026-12-20');
+
+  // Cmd+K stays in sync with new actions & availability
+  await page.evaluate(() => {
+    S.avail.push({
+      id: 'av_cmd',
+      who: 'Sofea',
+      type: 'Exam',
+      start: '2026-12-22',
+      end: '',
+      av: 'Unavailable',
+      rem: '',
+    });
+  });
+  await page.keyboard.press('Control+k');
+  await page.fill('#cmd_q', 'Weekly update');
+  await expect(page.locator('#cmd_r')).toContainText('Weekly update digest');
+  await page.fill('#cmd_q', 'Board view');
+  await expect(page.locator('#cmd_r')).toContainText('Switch tasks to Board view');
+  await page.fill('#cmd_q', 'Sofea');
+  await expect(page.locator('#cmd_r')).toContainText('Sofea — Unavailable (Exam)');
+  await page.keyboard.press('Escape');
 });
