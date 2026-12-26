@@ -102,6 +102,29 @@ function mgS(s) {
     });
     s.v = 4;
   }
+  if (s.v < 5) {
+    // v5: seed Dec 2026 external sponsor meetings from the central calendar (idempotent).
+    const ms = typeof SP_CAL_MEETINGS !== 'undefined' && SP_CAL_MEETINGS[s.n];
+    if (ms) {
+      s.log = s.log || [];
+      ms.forEach((m) => {
+        if (!s.log.some((x) => x.id === m.id)) {
+          s.log.push({
+            ppl: ppl(s.lia),
+            kp: '',
+            dec: '',
+            com: '',
+            oq: '',
+            nd: '',
+            nr: ppl(s.lia),
+            done: false,
+            ...m,
+          });
+        }
+      });
+    }
+    s.v = 5;
+  }
   return s;
 }
 function mgS3(s) {

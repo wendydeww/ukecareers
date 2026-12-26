@@ -3,8 +3,9 @@
   'use strict';
   const C = window.UKEC_CONFIG || {},
     U = (window.UKECSync = {}),
-    COLS = ['tasks', 'sponsors', 'log', 'avail', 'inits', 'profiles', 'gloss', 'links'];
+    COLS = ['tasks', 'sponsors', 'log', 'avail', 'inits', 'profiles', 'gloss', 'links', 'events'];
   let sb = null,
+    pcRef = null,
     ver = {},
     cache = {},
     cbs = {},
@@ -46,6 +47,7 @@
       t = 'Saved';
     }
     el.className = 'sp ' + k;
+    el.title = lastSync && st === 'live' && !errMsg ? 'Updated ' + hm(lastSync) : '';
     el.innerHTML =
       '<i></i><span>' +
       esc(t) +
@@ -54,8 +56,33 @@
     const o = $('#onl');
     if (o) {
       o.textContent = online.length ? online.length + ' online' : '';
-      o.title = online.join(', ');
+      o.hidden = !online.length;
     }
+  }
+  function showOnline() {
+    const d = $('#dlg');
+    if (!d) return;
+    const n = {};
+    online.forEach((x) => (n[x] = (n[x] || 0) + 1));
+    const me = localStorage.getItem('ukec_me') || 'Guest';
+    d.innerHTML =
+      '<h3 style="margin-top:0">Online now (' +
+      online.length +
+      ')</h3><ul class="onl-list">' +
+      Object.keys(n)
+        .sort((a, b) => (a === me ? -1 : b === me ? 1 : a.localeCompare(b)))
+        .map(
+          (x) =>
+            '<li>' +
+            esc(x) +
+            (x === me ? ' <span class="mut sm">(you)</span>' : '') +
+            (n[x] > 1 ? ' <span class="mut sm">· ' + n[x] + ' tabs</span>' : '') +
+            '</li>',
+        )
+        .join('') +
+      '</ul><div class="frow"><button type="button" class="g" id="onl_x" style="margin-left:auto">Close</button></div>';
+    $('#onl_x').onclick = () => d.close();
+    if (!d.open) d.showModal();
   }
   function fail(m) {
     errMsg = m;
@@ -128,8 +155,9 @@
     const b = document.createElement('header');
     b.id = 'bar';
     b.innerHTML =
-      '<button id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b class="bt">UKECareers</b><span id="sync" class="sp warn" role="status"></span><span id="onl" class="onl"></span>';
+      '<button id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><b class="bt">UKECareers</b><span id="sync" class="sp warn" role="status"></span><button id="onl" type="button" class="onl" aria-haspopup="dialog"></button>';
     document.body.appendChild(b);
+    $('#onl').onclick = showOnline;
     const s = document.createElement('div');
     s.id = 'scrim';
     s.setAttribute('aria-hidden', 'true');
@@ -180,16 +208,49 @@
         { passive: true },
       );
     }
-    MQ.addEventListener ? MQ.addEventListener('change', close) : MQ.addListener(close);
+    const onMqChange = () => {
+      close();
+      if (MQ.matches) U.enhance();
+    };
+    MQ.addEventListener ? MQ.addEventListener('change', onMqChange) : MQ.addListener(onMqChange);
     window.addEventListener('online', () => {
       st = 'connecting';
       ui();
-      COLS.forEach((c) => cbs[c] && pull(c));
+      pullAll();
     });
     window.addEventListener('offline', () => {
       st = 'offline';
       ui();
     });
+    ui();
+  }
+  let pullQueued = false;
+  function queuePullAll() {
+    if (pullQueued) return;
+    pullQueued = true;
+    queueMicrotask(() => {
+      pullQueued = false;
+      pullAll();
+    });
+  }
+  async function pullAll() {
+    if (!sb) return;
+    const active = Object.keys(cbs);
+    if (!active.length) return;
+    const { data, error } = await sb.from('records').select('coll,id,data,version').in('coll', active);
+    if (error) {
+      fail('Could not load data: ' + error.message);
+      return;
+    }
+    active.forEach((c) => (cache[c] = {}));
+    data.forEach((r) => {
+      if (!cache[r.coll]) cache[r.coll] = {};
+      cache[r.coll][r.id] = r.data;
+      ver[r.coll + ':' + r.id] = r.version;
+    });
+    lastSync = new Date();
+    if (st !== 'offline') st = 'live';
+    active.forEach(emit);
     ui();
   }
   async function pull(c) {
@@ -252,15 +313,32 @@
       ui();
     }
   }
+  const SB_SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+  function loadSupabase() {
+    if (window.supabase) return Promise.resolve(window.supabase);
+    return new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = SB_SDK;
+      s.async = true;
+      s.onload = () => resolve(window.supabase || null);
+      s.onerror = () => resolve(null);
+      document.head.appendChild(s);
+    });
+  }
   U.connect = async function () {
     ensureBar();
-    if (!C.SUPABASE_URL || !C.SUPABASE_ANON_KEY || !window.supabase) {
+    if (!C.SUPABASE_URL || !C.SUPABASE_ANON_KEY) {
       st = 'local';
       ui();
       return null;
     }
     st = 'connecting';
     ui();
+    if (!(await loadSupabase())) {
+      st = 'local';
+      ui();
+      return null;
+    }
     sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
@@ -280,21 +358,25 @@
           const was = st;
           st = 'live';
           ui();
-          if (was === 'offline') COLS.forEach((c) => cbs[c] && pull(c));
+          if (was === 'offline') pullAll();
         } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') {
           st = 'offline';
           ui();
         }
       });
     const pc = sb.channel('ukec-online', { config: { presence: { key: Math.random().toString(36).slice(2) } } });
+    pcRef = pc;
     pc.on('presence', { event: 'sync' }, () => {
       online = Object.values(pc.presenceState()).map((a) => (a[0] && a[0].name) || 'Guest');
       ui();
     }).subscribe((s) => {
       if (s === 'SUBSCRIBED') pc.track({ name: localStorage.getItem('ukec_me') || 'Guest' });
     });
+    U.trackPresence = (name) => {
+      if (pcRef) pcRef.track({ name: name || 'Guest' }).catch(() => {});
+    };
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && navigator.onLine) COLS.forEach((c) => cbs[c] && pull(c));
+      if (!document.hidden && navigator.onLine) pullAll();
     });
     return {
       person,
@@ -307,7 +389,7 @@
         }),
         onSnapshot: (cb) => {
           cbs[c] = cb;
-          pull(c);
+          queuePullAll();
         },
       }),
     };
@@ -334,7 +416,7 @@
     [/^view details$/i, 'open'],
   ];
   function iconize() {
-    document.querySelectorAll('main button:not(.ib):not(.rtg)').forEach((b) => {
+    document.querySelectorAll('main button:not(.ib):not(.rtg):not([data-ic])').forEach((b) => {
       if (b.closest('.tfb')) return;
       const t = b.textContent.trim();
       if (!t) return;
@@ -435,7 +517,7 @@
         // rows whose tap used to navigate keep that action as an explicit "Open" button
         const oc = r.getAttribute('onclick') || '',
           a = r.querySelector('td:last-child');
-        if (/location\.hash|viewItem/.test(oc) && a && a !== f && a.querySelector('button')) {
+        if (/location\.hash|viewItem|viewLink|evForm/.test(oc) && a && a !== f && !a.querySelector('.ropen')) {
           const o = document.createElement('button');
           o.type = 'button';
           o.className = 'ib ibx ropen';
@@ -539,22 +621,24 @@
     });
   }
   U.enhance = function () {
-    document.querySelectorAll('main table').forEach((t) => {
-      const h = [...t.querySelectorAll('th')].slice(0, 12).map((x) => x.textContent.trim());
-      t.querySelectorAll('tr').forEach((r) =>
-        [...r.children].forEach((c, i) => {
-          if (c.tagName === 'TD') {
-            if (h[i]) c.dataset.l = h[i];
-            if (!c.children.length && !c.textContent.trim()) c.classList.add('emp');
-          }
-        }),
-      );
-    });
+    if (MQ.matches) {
+      document.querySelectorAll('main table').forEach((t) => {
+        const h = [...t.querySelectorAll('th')].slice(0, 12).map((x) => x.textContent.trim());
+        t.querySelectorAll('tr').forEach((r) =>
+          [...r.children].forEach((c, i) => {
+            if (c.tagName === 'TD') {
+              if (h[i]) c.dataset.l = h[i];
+              if (!c.children.length && !c.textContent.trim()) c.classList.add('emp');
+            }
+          }),
+        );
+      });
+      rows();
+    }
     iconize();
-    rows();
     tfbEnh();
     navX();
     title();
-    if (window.ttFit) document.querySelectorAll('main .tt').forEach((w) => window.ttFit(w.parentElement));
+    if (MQ.matches && window.ttFit) document.querySelectorAll('main .tt').forEach((w) => window.ttFit(w.parentElement));
   };
 })();

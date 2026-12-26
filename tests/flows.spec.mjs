@@ -129,3 +129,39 @@ test('long task lists show 10 rows and a Show all button instead of an inner scr
   await page.getByRole('button', { name: 'Show fewer' }).first().click();
   await expect(rows).toHaveCount(10);
 });
+
+test('viewing another profile does not hijack signed-in identity', async ({ page }) => {
+  await page.locator('#side select.nb-me').selectOption('Ashton');
+  await page.evaluate(() => (location.hash = 'me/Ronan'));
+  await expect(page.locator('main h2').first()).toContainText('Ronan');
+  expect(await page.evaluate(() => ME)).toBe('Ashton');
+});
+
+test('central calendar shows seeded Excel events, sponsor meetings, and layer toggles', async ({ page }) => {
+  await page.evaluate(() => {
+    AV.y = 2026;
+    AV.m = 11; // Dec 2026
+    AV.sel = '2026-12-03';
+    location.hash = 'avail';
+  });
+  await expect(page.locator('main')).toContainText('Gamuda');
+  await page.getByRole('button', { name: 'Events only' }).click();
+  await expect(page.locator('.cl-ev')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.cl-soc')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('main')).toContainText('PAN');
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await page.getByRole('button', { name: 'Agenda' }).click();
+  await expect(page.locator('.ag')).toContainText('CAREER COMPASS 3 THEMES REVEAL');
+});
+
+test('CASE initiative shows external partners and viewItem supports inline updates', async ({ page }) => {
+  await page.evaluate(() => (location.hash = 'init/CASE'));
+  await expect(page.locator('main')).toContainText('MACFIS');
+  await addTask(page, { id: 'tvi', n: 'Inline modal test' });
+  await page.evaluate(() => viewItem('tvi'));
+  await page.fill('#vi_note', 'Quick progress update');
+  await page.click('#vi_nadd');
+  await expect(page.locator('#dlg')).toContainText('Quick progress update');
+  await page.locator('#vi_st').selectOption('Blocked');
+  expect(await page.evaluate(() => S.tasks.find((t) => t.id === 'tvi').st)).toBe('Blocked');
+});
