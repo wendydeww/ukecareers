@@ -61,6 +61,8 @@ nav {
 }
 .brand {
   padding: 0 var(--space-xs) var(--space-sm);
+  display: flex;
+  justify-content: center;
 }
 .nav-srch {
   display: flex;
@@ -103,9 +105,12 @@ nav {
   display: none;
 }
 .brand img {
-  width: 100%;
-  max-width: 168px;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 36px;
   display: block;
+  margin: 0 auto;
 }
 .brand small {
   display: block;
@@ -2566,7 +2571,7 @@ label {
     padding: 0;
   }
   nav .brand {
-    padding-right: 52px;
+    padding-inline: 44px;
   }
   nav a {
     min-height: 48px;
@@ -3799,14 +3804,16 @@ select.ss.est {
   gap: var(--space-sm);
   padding: var(--space-md);
   overflow-x: auto;
-  align-items: start;
+  align-items: stretch;
 }
 .kb-col {
   background: var(--color-paper);
   border: 1px solid var(--color-rule);
   border-radius: var(--radius-card);
   padding: var(--space-xs);
-  min-height: 140px;
+  min-height: 200px;
+  max-height: clamp(420px, 65vh, 680px);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
@@ -3819,18 +3826,24 @@ select.ss.est {
   border-color: var(--color-accent-2);
 }
 .kb-ch {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 4px 4px 6px;
+  border-bottom: 1px solid var(--color-rule);
   font-size: 12px;
   font-weight: 600;
 }
 .kb-list {
+  flex: 1 1 auto;
+  min-height: 80px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  min-height: 60px;
+  padding-right: 2px;
 }
 .kb-c {
   background: var(--color-cotton);
@@ -3952,11 +3965,18 @@ dialog.drawer {
 }
 .drw-f {
   display: flex;
+  align-items: center;
   gap: var(--space-xs);
 }
 .drw-f input {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
+  width: auto;
+}
+.drw-f select {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 150px;
 }
 .drw-b {
   flex: 1;

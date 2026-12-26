@@ -218,6 +218,9 @@ test('Board view toggle, Activity drawer, Weekly digest, and Calendar reschedule
   await page.evaluate(() => logIt('tested activity drawer', 'tkb'));
   await page.getByRole('button', { name: /Activity/ }).click();
   await expect(page.locator('#dlg.drawer')).toBeVisible();
+  const actQBox = await page.locator('#act_q').boundingBox();
+  expect(actQBox.width).toBeGreaterThan(160);
+  await expect(page.locator('#act_x')).toHaveAttribute('data-ic', 'close');
   await expect(page.locator('#act_b')).toContainText('tested activity drawer');
   await page.click('#act_x');
 

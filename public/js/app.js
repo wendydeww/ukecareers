@@ -676,7 +676,7 @@ function syncNav(on) {
   const nav = $('nav');
   if (!_navBuilt) {
     nav.innerHTML =
-      `<div class="brand"><img alt="UKECareers" src="assets/img/ukecareers-logo.webp" width="168" height="31" fetchpriority="high" decoding="async"></div><button type="button" class="nav-srch" onclick="cmdOpen()" aria-label="Search tracker">${I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>')}<span>Search…</span><kbd>${/Mac|iPhone|iPad/i.test(navigator.platform || '') ? '⌘K' : 'Ctrl K'}</kbd></button>` +
+      `<div class="brand"><img alt="UKECareers" src="assets/img/ukecareers-logo.webp" width="180" height="31" fetchpriority="high" decoding="async"></div><button type="button" class="nav-srch" onclick="cmdOpen()" aria-label="Search tracker">${I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>')}<span>Search…</span><kbd>${/Mac|iPhone|iPad/i.test(navigator.platform || '') ? '⌘K' : 'Ctrl K'}</kbd></button>` +
       NAV.map(
         ([id, ic, n]) =>
           `<a data-nav="${id}" href="#${id}">${ic} ${n}${id === 'qc' ? '<span class="nbg" hidden></span>' : ''}</a>`,
@@ -3953,7 +3953,7 @@ function activityOpen() {
   const d = $('#dlg');
   d.classList.add('drawer');
   const whoOpts = [...new Set((S.log || []).map((x) => x.who).filter(Boolean))].sort();
-  d.innerHTML = `<div class="drw-h"><h3 style="margin:0">Recent Activity</h3><button type="button" class="g" id="act_x" aria-label="Close">✕</button></div>
+  d.innerHTML = `<div class="drw-h"><h3 style="margin:0">Recent Activity</h3><button type="button" class="g" id="act_x" data-ic="close" aria-label="Close" title="Close">${I('<path d="M18 6L6 18M6 6l12 12"/>')}</button></div>
     <div class="drw-f"><input type="search" id="act_q" placeholder="Filter activity…" aria-label="Filter activity"><select id="act_w" aria-label="Filter by person"><option value="">Everyone</option>${whoOpts.map((w) => `<option>${esc(w)}</option>`).join('')}</select></div>
     <div class="drw-b" id="act_b"></div>`;
   const draw = () => {
