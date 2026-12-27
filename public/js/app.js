@@ -381,9 +381,9 @@ function say(m, tone = '') {
   } else {
     const t = $('#toast');
     t.textContent = m;
-    t.style.display = 'block';
+    t.classList.add('show');
     clearTimeout(window._tt);
-    window._tt = setTimeout(() => (t.style.display = 'none'), 4500);
+    window._tt = setTimeout(() => t.classList.remove('show'), 4500);
   }
 }
 function openDialog(html, { drawer = false, focus = '' } = {}) {
@@ -444,6 +444,10 @@ function copyText(text, okMsg = 'Copied', failMsg = 'Could not copy') {
   navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text).then(ok, fb) : fb();
 }
 const kvRow = (k, v) => (v ? `<div class="vi-r"><span class="mut sm">${k}</span><div>${v}</div></div>` : '');
+function emptyState(title, sub = '', { card = false, compact = false, cta = '' } = {}) {
+  const cls = `${card ? 'card ' : ''}em-state${compact ? ' em-compact' : ''}`;
+  return `<div class="${cls}"><div class="em-t">${esc(title)}</div>${sub ? `<div class="mut sm">${esc(sub)}</div>` : ''}${cta}</div>`;
+}
 const shortDue = (t, fallback = '') =>
   apxOf(t.when) ? esc(t.when.replace(/ \d{4}$/, '')) : dueOf(t) ? sdate(dueOf(t)) : esc(t.when || fallback);
 function applyTaskStatus(t, nv, { logMsg = '', toastMsg = '', skipRender = false } = {}) {
@@ -771,7 +775,71 @@ function slideSync(el, animate = true) {
 function slideInit(root = document, animate = true) {
   if (!root) return;
   const list = root.matches && root.matches(SLIDE_SEL) ? [root] : [...root.querySelectorAll(SLIDE_SEL)];
-  list.forEach((el) => slideSync(el, animate));
+  // Batch all DOM measurements before mutating styles to avoid read-write layout thrash.
+  const specs = list.map((el) => {
+    const on = el.isConnected ? el.querySelector(':scope > .on') : null;
+    const rect = on ? { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight } : null;
+    return [el, on, rect];
+  });
+  specs.forEach(([el, on, rect]) => {
+    if (!el.isConnected) return;
+    let thumb = el.querySelector(':scope > .slide-thumb');
+    if (!thumb) {
+      thumb = document.createElement('i');
+      thumb.className = 'slide-thumb';
+      thumb.setAttribute('aria-hidden', 'true');
+      el.prepend(thumb);
+    }
+    if (!on || !rect || (!rect.w && !rect.h)) {
+      thumb.style.opacity = '0';
+      return;
+    }
+    const { x, y, w, h } = rect,
+      key = slideKey(el),
+      prev = _slidePos.get(key),
+      fresh = !thumb.dataset.x;
+    thumb.style.width = w + 'px';
+    thumb.style.height = h + 'px';
+    if (fresh) {
+      if (animate && prev && (prev.x !== x || prev.y !== y)) {
+        thumb.style.transition = 'none';
+        thumb.style.transform = `translate3d(${prev.x}px, ${prev.y}px, 0)`;
+        thumb.style.opacity = '1';
+        thumb.dataset.x = '1';
+        el.classList.add('slide-ready');
+        _slidePos.set(key, rect);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (!thumb.isConnected) return;
+            thumb.style.transition = '';
+            thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+          }),
+        );
+        return;
+      }
+      thumb.style.transition = 'none';
+      thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      thumb.style.opacity = '1';
+      thumb.dataset.x = '1';
+      el.classList.add('slide-ready');
+      _slidePos.set(key, rect);
+      requestAnimationFrame(() => {
+        if (thumb.isConnected) thumb.style.transition = '';
+      });
+      return;
+    }
+    if (!animate) thumb.style.transition = 'none';
+    thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    thumb.style.opacity = '1';
+    if (!animate) {
+      requestAnimationFrame(() => {
+        if (thumb.isConnected) thumb.style.transition = '';
+      });
+    }
+    thumb.dataset.x = '1';
+    el.classList.add('slide-ready');
+    _slidePos.set(key, rect);
+  });
 }
 document.addEventListener(
   'click',
@@ -1153,8 +1221,8 @@ function secInit() {
     });
 }
 window.addEventListener('hashchange', () => {
-  render();
   window.scrollTo(0, 0);
+  render();
 });
 /* ---- dashboard ---- */
 let DASH_MINE = false,
@@ -2540,7 +2608,10 @@ function spPage(id) {
              )}</div><select class="ss est" style="--st:${ECOL[e.st] || 'var(--color-muted)'}" aria-label="Engagement status" onchange="engSt('${s.id}','${e.id}',this.value)">${o(ENG, e.st)}</select><span class="ract"><button class="g" data-ic="edit" aria-label="Edit engagement" title="Edit" onclick="engForm('${s.id}','${e.id}')">${IC_EDIT_SVG}</button><button class="g bad" data-ic="del" aria-label="Delete engagement" title="Delete" onclick="ask('Delete this engagement?',()=>{const z=sget('${s.id}');z.eng=z.eng.filter(x=>x.id!=='${e.id}');save('sponsors',z)})">${IC_DEL_SVG}</button></span></div>`,
          )
          .join('')}</div>`
-     : '<div class="mut">No engagements recorded.</div>'
+     : emptyState('No engagements recorded yet', 'Add an initiative engagement to track partnership interest.', {
+         compact: true,
+         cta: `<button type="button" class="g sm" data-ic="label" onclick="engForm('${s.id}')">+ Add engagement</button>`,
+       })
  }</div>
  <div class="sec"><span>Engagement &amp; discussion log <span class="sec-n">${lg.length}</span></span><span class="row">${lg.length ? '' : `<button type="button" class="g sm" data-ic="label" onclick="logForm('${s.id}')">+ Log discussion</button>`}</span></div>
  <div class="card${lg.length ? '' : ' card-em'}">${
@@ -2559,7 +2630,7 @@ function spPage(id) {
            )}</div></li>`;
          })
          .join('')}</ol>`
-     : '<div class="mut sm">No discussions logged yet.</div>'
+     : emptyState('No discussions logged yet', 'Log meetings, calls, or email updates here.', { compact: true })
  }</div>
  <div class="sec"><span>Sponsorship deliverables <span class="sec-n">${s.dlv.length}</span></span><span class="row">${s.dlv.length ? '' : `<button type="button" class="g sm" data-ic="label" onclick="dlvForm('${s.id}')">+ Add deliverable</button>`}</span></div>
  <div class="card${s.dlv.length ? '' : ' card-em'}">${s.dlv.length ? `<div class="wrap tt" data-tk="dlv"><table><tr><th>Deliverable</th><th>Initiative</th><th>Responsible</th><th>Deadline</th><th>Status</th><th></th></tr>${s.dlv.map((d) => `<tr><td><b>${esc(d.n)}</b>${d.notes ? `<div class="mut sm">${esc(d.notes)}</div>` : ''}</td><td>${d.i ? `<a class="l" href="#init/${d.i}">${esc(ini(d.i).n)}</a>` : '—'}</td><td>${towner({ o: ppl(d.who) })}</td><td class="${d.due && d.st !== 'Delivered' ? fc(d.due) : ''}">${fdate(d.due)}${d.due && d.st !== 'Delivered' && d.due < TODAY ? ' <span class="tag bad">Overdue</span>' : ''}</td><td><select class="ss ${dlvCls(d.st)}" aria-label="Deliverable status" onchange="dlvSt('${s.id}','${d.id}',this.value)">${o(DST, d.st)}</select></td><td class="tact"><button type="button" class="g" data-ic="edit" aria-label="Edit deliverable" title="Edit" onclick="dlvForm('${s.id}','${d.id}')">${IC_EDIT_SVG}</button> <button type="button" class="g bad" data-ic="del" aria-label="Delete deliverable" title="Delete" onclick="ask('Delete this deliverable?',()=>{const z=sget('${s.id}');z.dlv=z.dlv.filter(x=>x.id!=='${d.id}');save('sponsors',z)})">${IC_DEL_SVG}</button></td></tr>`).join('')}</table></div>` : '<div class="mut sm">No deliverables recorded.</div>'}</div>
@@ -4280,7 +4351,7 @@ function cmdOpen() {
   let cat = '',
     sel = 0,
     hits = [];
-  d.innerHTML = `<div class="cmd"><div class="cmd-in">${I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>')}<input id="cmd_q" type="search" placeholder="Search tasks, sponsors, calendar, people, or type an action…" aria-label="Global search" autocomplete="off"><kbd>Esc</kbd></div><div class="cmd-cats">${cats.map(([k, l]) => `<button type="button" class="g sm${k === '' ? ' on' : ''}" data-cc="${k}">${l}</button>`).join('')}</div><div class="cmd-res" id="cmd_r" role="listbox"></div><div class="cmd-ft mut sm"><span>↑↓ navigate · Enter open</span><span id="cmd_cnt"></span></div></div>`;
+  d.innerHTML = `<div class="cmd"><div class="cmd-in">${I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>')}<input id="cmd_q" type="search" placeholder="Search tasks, sponsors, calendar, people, or type an action…" aria-label="Global search" autocomplete="off"><kbd>Esc</kbd></div><div class="cmd-cats">${cats.map(([k, l]) => `<button type="button" class="g sm${k === '' ? ' on' : ''}" data-cc="${k}">${l}</button>`).join('')}</div><div class="cmd-res" id="cmd_r" role="listbox"></div><div class="cmd-ft mut sm"><span><kbd>↑</kbd><kbd>↓</kbd> navigate · <kbd>↵</kbd> open · <kbd>Esc</kbd> close</span><span id="cmd_cnt"></span></div></div>`;
   const inp = $('#cmd_q'),
     res = $('#cmd_r'),
     cnt = $('#cmd_cnt');
@@ -4311,14 +4382,20 @@ function cmdOpen() {
       .map(([it]) => it);
     sel = Math.min(sel, Math.max(0, hits.length - 1));
     cnt.textContent = hits.length ? `${hits.length} result${hits.length === 1 ? '' : 's'}` : '';
+    const hi = (txt) => {
+      const s = esc(txt || '');
+      if (!toks.length) return s;
+      const re = new RegExp('(' + toks.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
+      return s.replace(re, '<mark class="cmd-hl">$1</mark>');
+    };
     res.innerHTML = hits.length
       ? hits
           .map(
             (it, i) =>
-              `<button type="button" class="cmd-it${i === sel ? ' on' : ''}" role="option" aria-selected="${i === sel}" data-ci="${i}"><div class="cmd-im"><b>${esc(it.title)}</b>${it.sub ? `<div class="mut sm">${esc(it.sub)}</div>` : ''}</div>${it.badge ? `<span class="tag">${esc(it.badge)}</span>` : ''}</button>`,
+              `<button type="button" class="cmd-it${i === sel ? ' on' : ''}" role="option" aria-selected="${i === sel}" data-ci="${i}"><div class="cmd-im"><b>${hi(it.title)}</b>${it.sub ? `<div class="mut sm">${hi(it.sub)}</div>` : ''}</div>${it.badge ? `<span class="tag">${esc(it.badge)}</span>` : ''}</button>`,
           )
           .join('')
-      : '<div class="empty">No matching items found.</div>';
+      : emptyState('No matching items found', 'Try a different keyword or switch category.', { compact: true });
   };
   const go = (ix) => {
     const it = hits[ix];

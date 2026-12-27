@@ -1155,9 +1155,9 @@ a.itr:hover {
 .eng {
   padding: var(--space-sm) var(--space-md);
   margin-bottom: var(--space-xs);
-  border-radius: var(--radius-input);
-  background: var(--color-paper);
-  box-shadow: inset 0 0 0 1px var(--color-rule);
+  border-radius: var(--radius-stock);
+  background: var(--color-cotton);
+  box-shadow: var(--stock);
 }
 .eng .f {
   margin-top: var(--space-2xs);
@@ -1939,18 +1939,47 @@ dialog input[type='checkbox'] {
   margin: calc(-1 * var(--space-sm)) 0 var(--space-md);
 }
 #toast {
-  display: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
   position: fixed;
   left: 50%;
   bottom: var(--space-lg);
   z-index: var(--z-toast);
   max-width: calc(100% - 32px);
-  padding: var(--space-sm) var(--space-md);
-  transform: translateX(-50%);
+  padding: var(--space-xs) var(--space-md);
   border-radius: var(--radius-stock);
   background: var(--color-board);
   color: var(--color-board-type);
   box-shadow: var(--cast-stock-lift);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 10px);
+  transition:
+    opacity var(--dur-short) var(--ease-out),
+    transform var(--dur-short) var(--ease-out),
+    visibility 0s linear var(--dur-short);
+}
+#toast::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  flex: none;
+}
+#toast.show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+  transition:
+    opacity var(--dur-short) var(--ease-out),
+    transform var(--dur-short) var(--ease-out),
+    visibility 0s;
 }
 #dmsg {
   display: block;
@@ -4019,8 +4048,9 @@ select.ss.est {
   margin: 0 0 var(--space-md);
   padding: var(--space-sm) var(--space-md);
   background: var(--color-cotton);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-card);
+  border: 0;
+  border-radius: var(--radius-stock);
+  box-shadow: var(--stock);
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
@@ -4129,26 +4159,27 @@ select.ss.est {
 }
 .kb-c {
   background: var(--color-cotton);
-  border: 1px solid var(--color-rule);
-  border-radius: var(--radius-input);
+  border: 0;
+  border-radius: var(--radius-stock);
   padding: var(--space-xs) var(--space-sm);
   cursor: grab;
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
-  box-shadow: 0 1px 0 oklch(var(--shade) / 0.08);
+  box-shadow: var(--stock);
   transition:
     transform var(--dur-micro) var(--ease-out),
     box-shadow var(--dur-micro) var(--ease-out),
     opacity var(--dur-micro) var(--ease-out);
 }
 .kb-c:hover {
-  border-color: var(--color-rule-2);
-  box-shadow: var(--cast-stock);
+  box-shadow: var(--stock-lift);
 }
 .kb-c.ov {
-  border-color: color-mix(in oklab, var(--color-error) 45%, var(--color-rule));
-  background: color-mix(in oklab, var(--color-error) 4%, var(--color-cotton));
+  background: color-mix(in oklab, var(--color-error) 5%, var(--color-cotton));
+  box-shadow:
+    var(--stock),
+    inset 0 0 0 1px color-mix(in oklab, var(--color-error) 35%, transparent);
 }
 .kb-c.dn {
   opacity: 0.72;
@@ -5291,4 +5322,94 @@ nav.slide-ready > a.on:hover {
     background-color 200ms cubic-bezier(0.4, 0, 0.2, 1),
     border-color 200ms cubic-bezier(0.4, 0, 0.2, 1),
     color 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ---------- Motion Choreography: modals, drawers, popovers, route cross-fade & Cmd+K ---------- */
+dialog[open] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+dialog::backdrop {
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  transition:
+    opacity 180ms var(--ease-out),
+    backdrop-filter 180ms var(--ease-out);
+}
+@starting-style {
+  dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+dialog.drawer[open] {
+  transform: translateX(0);
+  transition:
+    transform 220ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+@starting-style {
+  dialog.drawer[open] {
+    opacity: 0.6;
+    transform: translateX(100%);
+  }
+}
+.add-menu[open] > .am-pop,
+details.dd[open] > .ddl {
+  transform-origin: top right;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 130ms var(--ease-out),
+    transform 130ms var(--ease-out);
+}
+@starting-style {
+  .add-menu[open] > .am-pop,
+  details.dd[open] > .ddl {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.nbm[open] > div {
+  transform-origin: bottom right;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 130ms var(--ease-out),
+    transform 130ms var(--ease-out);
+}
+@starting-style {
+  .nbm[open] > div {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+.cmd-hl {
+  background: color-mix(in oklab, var(--color-accent) 30%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+.cmd-ft kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  margin-right: 2px;
+  border-radius: 4px;
+  background: var(--color-cotton);
+  box-shadow: inset 0 0 0 1px var(--color-rule-2);
+  font-family: var(--font-outlier);
+  font-size: var(--text-2xs);
+  color: var(--color-ink-2);
+}
+.em-compact {
+  padding: var(--space-md) var(--space-sm);
+  gap: var(--space-xs);
 }

@@ -18,6 +18,7 @@ Before implementing any new UI feature, control, dialog, filter, badge, card, or
 - **Avatars & owners**: `av(name, cls)` and `towner(task)` — never string-replace `av()` output or hand-roll avatar stacks
 - **Dates & deadlines**: `fdate(d)`, `sdate(d)`, `dlt(t)`, `shortDue(t, fallback)`
 - **Key-value detail rows**: `kvRow(k, v)` and `vtab(kv)`
+- **Empty states**: `emptyState(title, sub, opts)` — consistent empty-state layout with optional compact mode and CTA
 - **Clipboard**: `copyText(text, okMsg, failMsg)` — never duplicate `navigator.clipboard.writeText` + fallback
 - **Section headers & collapsing**: `<div class="sec"><span>Title <span class="sec-n">N</span></span><span class="row">…</span></div>` (automatically wired by `secInit()`)
 - **Task / deliverable tables**: `trow()`, `ttable()`, `tfbar()`, `spTable()`
