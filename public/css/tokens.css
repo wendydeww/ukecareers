@@ -9,17 +9,18 @@
   --space-xl: 40px;
   --space-2xl: 64px;
   --space-3xl: 96px;
+  --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.2rem;
-  --text-xl: 1.44rem;
-  --text-2xl: 1.728rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.75rem;
   --text-3xl: 2.074rem;
-  --text-display: 1.728rem;
-  --text-section: 1.2rem;
-  --text-title: 1rem;
-  --text-lead: 1rem;
+  --text-display: var(--text-2xl);
+  --text-section: var(--text-lg);
+  --text-title: var(--text-md);
+  --text-lead: var(--text-md);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --dur-micro: 120ms;
   --dur-short: 220ms;
@@ -61,6 +62,9 @@
   --radius-input: 6px;
   --radius-pill: 999px;
   --radius-stock: 8px;
+  --ctl-sm: 28px;
+  --ctl-md: 34px;
+  --ctl-lg: 40px;
   --rule-hair: 1px;
   --edge-stock: inset 0 1px 0 oklch(var(--lit) / 0.9), inset 0 -1px 0 oklch(var(--shade) / 0.07),
     0 0 0 0.5px oklch(var(--shade) / 0.22), 0 1px 0 oklch(var(--shade) / 0.12);

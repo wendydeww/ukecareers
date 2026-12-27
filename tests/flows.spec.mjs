@@ -254,5 +254,34 @@ test('Board view toggle, Activity drawer, Weekly digest, and Calendar reschedule
   await expect(page.locator('#cmd_r')).toContainText('Switch tasks to Board view');
   await page.fill('#cmd_q', 'Sofea');
   await expect(page.locator('#cmd_r')).toContainText('Sofea — Unavailable (Exam)');
+  await page.fill('#cmd_q', 'Roadmap');
+  await expect(page.locator('#cmd_r')).toContainText('Open 2026/27 Tenure Roadmap');
+  await page.fill('#cmd_q', 'Matrix');
+  await expect(page.locator('#cmd_r')).toContainText('Open Sponsor × Initiative Matrix');
+  await page.keyboard.press('Escape');
+});
+
+test('Dashboard quick filter chips, Initiative Roadmap, and Sponsor Matrix work', async ({ page }) => {
+  // Feature 5: Dashboard quick filter chips & in-place Due this week KPI
+  await expect(page.locator('.dchips')).toBeVisible();
+  await page.locator('.dchip', { hasText: 'High priority' }).click();
+  await expect(page.locator('.dchip', { hasText: 'High priority' })).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.dchip-clr').click();
+  await page.locator('.tl-btn', { hasText: 'Due this week' }).click();
+  await expect(page.locator('.tl-btn', { hasText: 'Due this week' })).toHaveClass(/active/);
+
+  // Feature 2: 2026/27 Tenure Roadmap
+  await page.evaluate(() => (location.hash = 'inits'));
+  await page.getByRole('button', { name: 'Roadmap' }).click();
+  await expect(page.locator('.rm-bar')).not.toHaveCount(0);
+  await expect(page.locator('.rm-heat .rm-hc')).toHaveCount(28);
+  await page.getByRole('button', { name: 'List' }).click();
+
+  // Feature 1: Sponsor x Initiative Matrix
+  await page.evaluate(() => (location.hash = 'spons'));
+  await page.getByRole('button', { name: 'Matrix' }).click();
+  await expect(page.locator('table.mx')).toBeVisible();
+  await page.locator('.mx-add').first().click();
+  await expect(page.locator('#dlg')).toContainText('Add initiative engagement');
   await page.keyboard.press('Escape');
 });

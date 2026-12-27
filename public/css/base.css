@@ -148,7 +148,7 @@ textarea {
   align-items: center;
   gap: 10px;
   padding: 6px 0;
-  border-bottom: 1px solid var(--color-border, #e5e5e5);
+  border-bottom: 1px solid var(--color-rule);
 }
 .lkr a {
   flex: 0 1 auto;
@@ -175,7 +175,7 @@ textarea {
     transform: scale(1);
   }
   35% {
-    box-shadow: 0 0 0 7px color-mix(in oklab, var(--color-accent, #c33) 40%, transparent);
+    box-shadow: 0 0 0 7px color-mix(in oklab, var(--color-accent) 40%, transparent);
     transform: scale(1.06);
   }
   70% {

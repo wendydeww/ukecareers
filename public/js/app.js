@@ -363,16 +363,20 @@ const fdate = (d) => {
 function stats(l) {
   return { n: l.length, d: l.filter(done).length, o: l.filter(over).length, out: l.filter((t) => !done(t)).length };
 }
-function say(m) {
+function say(m, tone = '') {
   const d = $('#dlg');
   if (d.open) {
     let e = $('#dmsg');
     if (!e) {
       e = document.createElement('div');
       e.id = 'dmsg';
-      e.className = 'tag bad w';
+      e.setAttribute('role', 'alert');
       d.prepend(e);
     }
+    const isErr =
+      tone === 'bad' ||
+      (!tone && /\b(required|invalid|unsaved|failed|error|cannot|must|only|please|missing|choose|enter)\b/i.test(m));
+    e.className = `tag ${isErr ? 'bad' : 'ok'} w`;
     e.textContent = m;
   } else {
     const t = $('#toast');
@@ -382,16 +386,28 @@ function say(m) {
     window._tt = setTimeout(() => (t.style.display = 'none'), 4500);
   }
 }
-function ask(m, fn) {
+function openDialog(html, { drawer = false, focus = '' } = {}) {
   const d = $('#dlg');
-  d.innerHTML = `<h3 style="margin-top:0">${esc(m)}</h3><div class="frow"><button class="p" id="a_ok">Yes, continue</button><button class="g" id="a_no" style="margin-left:auto">Cancel</button></div>`;
+  d.classList.toggle('drawer', drawer);
+  d.innerHTML = html;
+  d.showModal();
+  if (focus) {
+    const el = typeof focus === 'string' ? d.querySelector(focus) : focus;
+    if (el) el.focus();
+  }
+  return d;
+}
+function ask(m, fn) {
+  const d = openDialog(
+    `<h3>${esc(m)}</h3><div class="frow"><button type="button" class="p" id="a_ok">Yes, continue</button><button type="button" class="g" id="a_no">Cancel</button></div>`,
+    { focus: '#a_ok' },
+  );
   $('#a_ok').onclick = () => {
     d.close();
     fn();
     render();
   };
   $('#a_no').onclick = () => d.close();
-  if (!d.open) d.showModal();
 }
 const pf = (n) => {
   ensureProfIndex();
@@ -399,7 +415,7 @@ const pf = (n) => {
     d = DEFPROF_MAP.get(n);
   return p && (p.v >= 2 || !d) ? p : d || p;
 };
-const av = (n) => {
+const av = (n, cls = '') => {
   ensureProfIndex();
   let h = _avCache.get(n);
   if (h === undefined) {
@@ -407,8 +423,43 @@ const av = (n) => {
     h = `<span class="av">${p ? `<img alt="" src="${p.img}" loading="lazy" decoding="async">` : esc(n[0])}</span>`;
     _avCache.set(n, h);
   }
-  return h;
+  return cls ? h.replace('class="av"', `class="av ${cls}"`) : h;
 };
+function copyText(text, okMsg = 'Copied', failMsg = 'Could not copy') {
+  const ok = () => say(okMsg, 'ok'),
+    fb = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        ok();
+      } catch (e) {
+        say(failMsg, 'bad');
+      }
+      ta.remove();
+    };
+  navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(text).then(ok, fb) : fb();
+}
+const kvRow = (k, v) => (v ? `<div class="vi-r"><span class="mut sm">${k}</span><div>${v}</div></div>` : '');
+const shortDue = (t, fallback = '') =>
+  apxOf(t.when) ? esc(t.when.replace(/ \d{4}$/, '')) : dueOf(t) ? sdate(dueOf(t)) : esc(t.when || fallback);
+function applyTaskStatus(t, nv, { logMsg = '', toastMsg = '', skipRender = false } = {}) {
+  if (!t || !nv) return;
+  setSt(t, nv);
+  if (nv === 'Completed')
+    (t.links || []).forEach(
+      (l) => l.qc && l.qc.on && (l.qc = { ...l.qc, st: 'Pass', on: false, by: ME || 'Someone', at: TODAY }),
+    );
+  save('tasks', t);
+  logIt(logMsg || 'set status of “' + t.n + '” to ' + t.st, t.id);
+  if (toastMsg) say(toastMsg, 'ok');
+  else if (nv === 'Pending QC') say('Moved to QC Panel: ' + t.n, 'ok');
+  else if (nv === 'Completed') say('Marked completed: ' + t.n, 'ok');
+  if (!skipRender) render();
+}
 function upPhoto(el, n) {
   const f = el.files[0];
   el.value = '';
@@ -436,7 +487,7 @@ function cropDlg(im, n) {
     s = smin,
     ox = cx - (iw * s) / 2,
     oy = cy - (ih > iw * 1.15 ? 0.3 : 0.5) * ih * s;
-  d.innerHTML = `<h3 style="margin-top:0">Crop photo: ${esc(n)}</h3><div class="crp"><canvas id="cv" width="${D}" height="${D}"></canvas><input id="cz" type="range" min="1" max="6" step="0.01" value="1" aria-label="Zoom"><div class="mut sm" style="text-align:center">Drag to move, scroll or slide to zoom.<br>Fit the head and shoulders inside the circle, with a little space above the head.</div></div><div class="frow"><button class="p" id="c_ok">Save photo</button><button class="g" id="c_re">Reset</button><button class="g" id="c_no" style="margin-left:auto">Cancel</button></div>`;
+  d.innerHTML = `<h3>Crop photo: ${esc(n)}</h3><div class="crp"><canvas id="cv" width="${D}" height="${D}"></canvas><input id="cz" type="range" min="1" max="6" step="0.01" value="1" aria-label="Zoom"><div class="mut sm" style="text-align:center">Drag to move, scroll or slide to zoom.<br>Fit the head and shoulders inside the circle, with a little space above the head.</div></div><div class="frow"><button class="p" id="c_ok">Save photo</button><button class="g" id="c_re">Reset</button><button class="g" id="c_no">Cancel</button></div>`;
   const cv = $('#cv'),
     g = cv.getContext('2d'),
     clamp = () => {
@@ -607,7 +658,7 @@ const availBadge = (who, date = TODAY) => {
   if (!a) return '';
   const cls = a.av === 'Unavailable' ? 'bad' : 'warn';
   const why = a.type === 'Others' && a.oth ? a.oth : a.type;
-  return ` <span class="tag ${cls}" title="${esc(who)} is ${a.av.toLowerCase()} (${esc(why)})">${a.av}</span>`;
+  return `<span class="av-st av-${cls}" title="${esc(who)} is ${a.av.toLowerCase()} (${esc(why)})"><i></i>${a.av}${why ? ` · ${esc(why)}` : ''}</span>`;
 };
 const dlvCls = (st) =>
   st === 'Delivered' ? 'ok' : st === 'Confirmed' || st === 'In progress' ? 'go' : st === 'Not applicable' ? '' : 'warn';
@@ -648,6 +699,114 @@ const IC_EDIT_SVG = I('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z"/><path d="
   IC_DEL_SVG = I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'),
   IC_ADD_SVG = I('<path d="M12 5v14M5 12h14"/>'),
   IC_CHEV_SVG = I('<path d="M6 9l6 6 6-6"/>');
+// Shared sliding-indicator controller for `.seg`, `.fpills`, `.cmd-cats`, and `nav`
+const SLIDE_SEL = '.seg, .fpills, .cmd-cats, .tfb-pills, nav';
+const _slidePos = new Map();
+function slideKey(el) {
+  return el.getAttribute('aria-label') || el.id || (el.tagName === 'NAV' ? 'nav' : el.className);
+}
+function slideSync(el, animate = true) {
+  if (!el || !el.isConnected) return;
+  const on = el.querySelector(':scope > .on');
+  let thumb = el.querySelector(':scope > .slide-thumb');
+  if (!thumb) {
+    thumb = document.createElement('i');
+    thumb.className = 'slide-thumb';
+    thumb.setAttribute('aria-hidden', 'true');
+    el.prepend(thumb);
+  }
+  if (!on) {
+    thumb.style.opacity = '0';
+    return;
+  }
+  const x = on.offsetLeft,
+    y = on.offsetTop,
+    w = on.offsetWidth,
+    h = on.offsetHeight;
+  if (!w && !h) return;
+  const key = slideKey(el),
+    prev = _slidePos.get(key),
+    fresh = !thumb.dataset.x;
+  if (fresh) {
+    if (animate && prev && (prev.x !== x || prev.y !== y || prev.w !== w || prev.h !== h)) {
+      thumb.style.transition = 'none';
+      thumb.style.transform = `translate3d(${prev.x}px, ${prev.y}px, 0)`;
+      thumb.style.width = prev.w + 'px';
+      thumb.style.height = prev.h + 'px';
+      thumb.style.opacity = '1';
+      void thumb.offsetWidth;
+      thumb.style.transition = '';
+    } else {
+      thumb.style.transition = 'none';
+      thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      thumb.style.width = w + 'px';
+      thumb.style.height = h + 'px';
+      thumb.style.opacity = '1';
+      void thumb.offsetWidth;
+      thumb.style.transition = '';
+      thumb.dataset.x = '1';
+      el.classList.add('slide-ready');
+      _slidePos.set(key, { x, y, w, h });
+      return;
+    }
+  }
+  if (!animate) thumb.style.transition = 'none';
+  thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  thumb.style.width = w + 'px';
+  thumb.style.height = h + 'px';
+  thumb.style.opacity = '1';
+  if (!animate) {
+    void thumb.offsetWidth;
+    thumb.style.transition = '';
+  }
+  thumb.dataset.x = '1';
+  el.classList.add('slide-ready');
+  _slidePos.set(key, { x, y, w, h });
+}
+function slideInit(root = document, animate = true) {
+  if (!root) return;
+  const list = root.matches && root.matches(SLIDE_SEL) ? [root] : [...root.querySelectorAll(SLIDE_SEL)];
+  list.forEach((el) => slideSync(el, animate));
+}
+document.addEventListener(
+  'click',
+  (e) => {
+    const el = e.target && e.target.closest && e.target.closest(SLIDE_SEL);
+    if (!el) return;
+    const on = el.querySelector(':scope > .on');
+    if (on && (on.offsetWidth || on.offsetHeight))
+      _slidePos.set(slideKey(el), { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight });
+  },
+  true,
+);
+document.addEventListener('click', (e) => {
+  const el = e.target && e.target.closest && e.target.closest(SLIDE_SEL);
+  if (el && el.isConnected) slideSync(el, true);
+});
+window.addEventListener('resize', () => slideInit(document, false));
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => slideInit(document, false));
+// Standardized segmented control parent component.
+function segBar(items, label) {
+  return `<span class="seg" role="group" aria-label="${esc(label)}">${items
+    .map(
+      ({ text, active, onclick = '', attrs = '' }) =>
+        `<button type="button" class="${active ? 'on' : ''}" aria-pressed="${!!active}"${onclick ? ` onclick="${onclick}"` : ''}${attrs ? ' ' + attrs : ''}><span>${esc(text)}</span></button>`,
+    )
+    .join('')}</span>`;
+}
+// Standardized flat pill-bar component for filter chips & toggle rows across pages.
+function pillBar(items, opts = {}) {
+  if (!items.length) return '';
+  const { label = 'Filters', clearFn = '', cls = '' } = opts;
+  return `<div class="pill-bar${cls ? ' ' + cls : ''}" role="group" aria-label="${esc(label)}">${items
+    .map(
+      ({ text, count, active, tone, onclick, cls: icls = '' }) =>
+        `<button type="button" class="pill${active ? ' on' : ''}${tone ? ' ' + tone : ''}${icls ? ' ' + icls : ''}" aria-pressed="${!!active}" onclick="${onclick}"><span>${esc(text)}</span>${count != null ? `<span class="pill-n">${count}</span>` : ''}</button>`,
+    )
+    .join(
+      '',
+    )}${clearFn ? `<button type="button" class="pill-link dchip-clr" onclick="${clearFn}"><span>Clear</span></button>` : ''}</div>`;
+}
 // Compact dropdown menu that groups related "+ Add" actions into one control.
 const addMenu = (label, items, cls = 'p') =>
   `<details class="add-menu"><summary class="am-btn ${cls}">${IC_ADD_SVG}<span>${esc(label)}</span>${IC_CHEV_SVG}</summary><div class="am-pop">${items
@@ -657,9 +816,15 @@ const addMenu = (label, items, cls = 'p') =>
     )
     .join('')}</div></details>`;
 document.addEventListener('click', (e) => {
-  document.querySelectorAll('details.add-menu[open]').forEach((m) => {
+  document.querySelectorAll('details.add-menu[open], details.nbm[open], details.dd[open]').forEach((m) => {
     if (!m.contains(e.target)) m.open = false;
   });
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape')
+    document.querySelectorAll('details.add-menu[open], details.nbm[open], details.dd[open]').forEach((m) => {
+      m.open = false;
+    });
 });
 const _ttRest = new Map();
 let _ttSeq = 0,
@@ -676,12 +841,12 @@ function syncNav(on) {
   const nav = $('nav');
   if (!_navBuilt) {
     nav.innerHTML =
-      `<div class="brand"><img alt="UKECareers" src="assets/img/ukecareers-logo.webp" width="180" height="31" fetchpriority="high" decoding="async"></div><button type="button" class="nav-srch" onclick="cmdOpen()" aria-label="Search tracker">${I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>')}<span>Search…</span><kbd>${/Mac|iPhone|iPad/i.test(navigator.platform || '') ? '⌘K' : 'Ctrl K'}</kbd></button>` +
+      `<div class="brand"><img alt="UKECareers" src="assets/img/ukecareers-logo.webp" width="140" height="24" fetchpriority="high" decoding="async"></div><button type="button" class="nav-srch" onclick="cmdOpen()" aria-label="Search tracker">${I('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>')}<span>Search…</span><kbd>${/Mac|iPhone|iPad/i.test(navigator.platform || '') ? '⌘K' : 'Ctrl K'}</kbd></button>` +
       NAV.map(
         ([id, ic, n]) =>
           `<a data-nav="${id}" href="#${id}">${ic} ${n}${id === 'qc' ? '<span class="nbg" hidden></span>' : ''}</a>`,
       ).join('') +
-      `<div class="nb"><label class="nb-mel">Signed in as<select class="nb-me" aria-label="Signed in as"><option value="">Guest</option>${PPL.map((p) => `<option value="${esc(p[0])}">${esc(p[0])}</option>`).join('')}</select></label><span class="nb-db">Local-only mode</span><details class="nbm"><summary>⋯ More</summary><div><button onclick="exp('json')">Export</button><button onclick="exp('csv')">Tasks CSV</button></div></details></div>`;
+      `<div class="nb"><label class="nb-mel">${I('<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/>')}<select class="nb-me" aria-label="Signed in as"><option value="">Guest</option>${PPL.map((p) => `<option value="${esc(p[0])}">${esc(p[0])}</option>`).join('')}</select></label><details class="nbm"><summary aria-label="More options" title="More options">${I('<circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/>')}</summary><div><button type="button" onclick="this.closest('details').open=false;exp('json')">Export</button><button type="button" onclick="this.closest('details').open=false;exp('csv')">Tasks CSV</button></div></details></div>`;
     _navLinks = new Map();
     nav.querySelectorAll('a[data-nav]').forEach((a) => _navLinks.set(a.dataset.nav, a));
     _navQc = nav.querySelector('.nbg');
@@ -726,17 +891,7 @@ function ensureMainDelegation() {
     } else if (e.dataset.st) {
       const t = S.tasks.find((x) => x.id === e.dataset.st);
       if (!t) return;
-      const nv = e.value;
-      setSt(t, nv);
-      if (nv === 'Completed')
-        (t.links || []).forEach(
-          (l) => l.qc && l.qc.on && (l.qc = { ...l.qc, st: 'Pass', on: false, by: ME || 'Someone', at: TODAY }),
-        );
-      save('tasks', t);
-      logIt('set status of “' + t.n + '” to ' + t.st, t.id);
-      if (nv === 'Pending QC') say('Moved to QC Panel: ' + t.n);
-      else if (nv === 'Completed') say('Marked completed: ' + t.n);
-      render();
+      applyTaskStatus(t, e.value);
     } else if ('av' in e.dataset) {
       AV.who = e.value;
       render();
@@ -775,7 +930,158 @@ function render() {
   kbDragInit();
   if (window.UKECSync) UKECSync.enhance();
   else if (window._icn) window._icn(main);
+  slideInit(document, true);
 }
+const _reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let _scrollRaf = 0;
+function smoothScrollTo(targetY, duration = 420) {
+  const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const endY = Math.max(0, Math.min(targetY, maxY));
+  if (_scrollRaf) cancelAnimationFrame(_scrollRaf);
+  if (_reducedMotion()) {
+    window.scrollTo(0, endY);
+    return;
+  }
+  const startY = window.scrollY;
+  const dist = endY - startY;
+  if (Math.abs(dist) < 2) return;
+  const stop = () => {
+    if (_scrollRaf) cancelAnimationFrame(_scrollRaf);
+    _scrollRaf = 0;
+  };
+  const onUser = () => stop();
+  window.addEventListener('wheel', onUser, { passive: true, once: true });
+  window.addEventListener('touchstart', onUser, { passive: true, once: true });
+  const t0 = performance.now();
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / duration);
+    const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+    window.scrollTo(0, startY + dist * e);
+    if (p < 1) _scrollRaf = requestAnimationFrame(step);
+    else {
+      _scrollRaf = 0;
+      window.removeEventListener('wheel', onUser);
+      window.removeEventListener('touchstart', onUser);
+    }
+  };
+  _scrollRaf = requestAnimationFrame(step);
+}
+function smoothScrollIntoView(el, { block = 'nearest', pad = 24, duration = 420 } = {}) {
+  if (!el) return;
+  const scroller = el.closest('dialog[open]');
+  if (scroller) {
+    const r = el.getBoundingClientRect();
+    const sr = scroller.getBoundingClientRect();
+    const top = r.top - sr.top + scroller.scrollTop;
+    const end = block === 'center' ? top - (scroller.clientHeight - r.height) / 2 : top - pad;
+    const start = scroller.scrollTop;
+    const dist = Math.max(0, end) - start;
+    if (_reducedMotion() || Math.abs(dist) < 2) {
+      scroller.scrollTop = start + dist;
+      return;
+    }
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / duration);
+      const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      scroller.scrollTop = start + dist * e;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    return;
+  }
+  const r = el.getBoundingClientRect();
+  const vh = window.innerHeight;
+  if (block === 'center') {
+    smoothScrollTo(window.scrollY + r.top - (vh - r.height) / 2, duration);
+  } else if (r.top < pad) {
+    smoothScrollTo(window.scrollY + r.top - pad, duration);
+  } else if (r.bottom > vh - pad) {
+    smoothScrollTo(window.scrollY + r.bottom - vh + pad, duration);
+  }
+}
+function animateCollapse(el, hide, onDone, duration = 320) {
+  if (el._colAnim) {
+    el._colAnim.cancel();
+    el._colAnim = null;
+  }
+  const clear = () => {
+    el.style.overflow = '';
+    el.style.overflowAnchor = '';
+    el.style.boxSizing = '';
+    el.style.height = '';
+    el.style.paddingTop = '';
+    el.style.paddingBottom = '';
+    el.style.marginTop = '';
+    el.style.marginBottom = '';
+    el.style.borderTopWidth = '';
+    el.style.borderBottomWidth = '';
+    el.style.opacity = '';
+  };
+  if (_reducedMotion() || typeof el.animate !== 'function') {
+    el.style.display = hide ? 'none' : '';
+    clear();
+    if (onDone) onDone();
+    return;
+  }
+  const easing = 'cubic-bezier(0.45, 0, 0.55, 1)';
+  if (!hide) el.style.display = '';
+  const cs = getComputedStyle(el);
+  const full = {
+    height: el.getBoundingClientRect().height + 'px',
+    paddingTop: cs.paddingTop,
+    paddingBottom: cs.paddingBottom,
+    marginTop: cs.marginTop,
+    marginBottom: cs.marginBottom,
+    borderTopWidth: cs.borderTopWidth,
+    borderBottomWidth: cs.borderBottomWidth,
+    opacity: 1,
+  };
+  const zero = {
+    height: '0px',
+    paddingTop: '0px',
+    paddingBottom: '0px',
+    marginTop: '0px',
+    marginBottom: '0px',
+    borderTopWidth: '0px',
+    borderBottomWidth: '0px',
+    opacity: 0,
+  };
+  el.style.overflow = 'hidden';
+  el.style.overflowAnchor = 'none';
+  el.style.boxSizing = 'border-box';
+  const anim = el.animate(hide ? [full, zero] : [zero, full], { duration, easing, fill: 'none' });
+  el._colAnim = anim;
+  anim.onfinish = () => {
+    if (el._colAnim !== anim) return;
+    el._colAnim = null;
+    if (hide) el.style.display = 'none';
+    clear();
+    if (onDone) onDone();
+  };
+  anim.oncancel = () => {
+    if (el._colAnim === anim) el._colAnim = null;
+    clear();
+  };
+}
+document.addEventListener('click', (e) => {
+  const sum = e.target.closest('details.gsec > summary');
+  if (!sum) return;
+  const det = sum.parentElement;
+  const body = sum.nextElementSibling;
+  if (!det || !body || _reducedMotion() || typeof body.animate !== 'function') return;
+  e.preventDefault();
+  if (det.open) {
+    animateCollapse(body, true, () => {
+      det.open = false;
+      body.style.display = '';
+    });
+  } else {
+    det.open = true;
+    if (typeof glossRenderGroup === 'function') glossRenderGroup(det);
+    animateCollapse(body, false);
+  }
+});
 function secInit() {
   const pg = location.hash.slice(1) || 'dash',
     root = pg.split('/')[0];
@@ -794,6 +1100,8 @@ function secInit() {
       if (countEl && +countEl.textContent < 3) return;
       const t = h.firstElementChild ? h.firstElementChild.firstChild.textContent.trim() : h.textContent.trim(),
         k = pg + '|' + t;
+      // Keep primary Action Items toolbars uncluttered (Table/Board, All/Mine, + Add item).
+      if (t === 'Action Items') return;
       let r = h.querySelector(':scope > .row');
       if (!r) {
         r = document.createElement('span');
@@ -807,8 +1115,7 @@ function secInit() {
       btn.className = 'g';
       btn.type = 'button';
       btn.setAttribute('aria-label', 'Show or hide ' + t);
-      const set = (hid) => {
-        b.style.display = hid ? 'none' : '';
+      const set = (hid, animate = false) => {
         btn.classList.add('ib', 'ibx');
         btn.innerHTML =
           I(hid ? '<path d="M6 9l6 6 6-6"/>' : '<path d="M6 15l6-6 6 6"/>').replace('class="i"', 'class="i ibi"') +
@@ -816,11 +1123,20 @@ function secInit() {
           (hid ? 'Show' : 'Hide') +
           '</span>';
         btn.setAttribute('aria-expanded', String(!hid));
+        if (!animate) {
+          if (b._colAnim) {
+            b._colAnim.cancel();
+            b._colAnim = null;
+          }
+          b.style.display = hid ? 'none' : '';
+          return;
+        }
+        animateCollapse(b, hid);
       };
-      set(!!st[k]);
+      set(!!st[k], false);
       btn.onclick = () => {
-        const hid = b.style.display !== 'none';
-        set(hid);
+        const hid = btn.getAttribute('aria-expanded') === 'true';
+        set(hid, true);
         try {
           const o = JSON.parse(localStorage.getItem('ukec_sec_hide') || '{}') || {};
           if (hid) o[k] = 1;
@@ -837,22 +1153,47 @@ window.addEventListener('hashchange', () => {
 });
 /* ---- dashboard ---- */
 let DASH_MINE = false,
+  DASH_CHIP = '',
   TASK_VIEW = (() => {
     try {
       return localStorage.getItem('ukec_task_view') === 'board' ? 'board' : 'table';
     } catch (e) {
       return 'table';
     }
+  })(),
+  INIT_VIEW = (() => {
+    try {
+      return localStorage.getItem('ukec_init_view') === 'roadmap' ? 'roadmap' : 'list';
+    } catch (e) {
+      return 'list';
+    }
+  })(),
+  SP_VIEW = (() => {
+    try {
+      return localStorage.getItem('ukec_sp_view') === 'matrix' ? 'matrix' : 'cards';
+    } catch (e) {
+      return 'cards';
+    }
   })();
+function setInitView(v) {
+  INIT_VIEW = v === 'roadmap' ? 'roadmap' : 'list';
+  try {
+    localStorage.setItem('ukec_init_view', INIT_VIEW);
+  } catch (e) {}
+  render();
+}
+function setSpView(v) {
+  SP_VIEW = v === 'matrix' ? 'matrix' : 'cards';
+  try {
+    localStorage.setItem('ukec_sp_view', SP_VIEW);
+  } catch (e) {}
+  render();
+}
 function dashFilter(mode) {
-  const box = $('main .card.np:has(.tk)');
-  if (!box) return;
-  const od = box.querySelector('.tod');
-  if (mode === 'over' && od) {
-    od.checked = !od.checked;
-    od.dispatchEvent(new Event('change', { bubbles: true }));
-    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
+  DASH_CHIP = DASH_CHIP === mode ? '' : mode;
+  render();
+  const box = $('main .sec + .card, main .dchips + .card');
+  if (DASH_CHIP && box) smoothScrollIntoView(box, { block: 'nearest' });
 }
 const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 },
   p2 = (n) => (n < 10 ? '0' + n : String(n)),
@@ -953,14 +1294,7 @@ const dlt = (t) => (apxOf(t.when) ? esc(t.when) : t.due ? fdate(t.due) : esc(t.w
 function markDone(id) {
   const t = S.tasks.find((x) => x.id === id);
   if (!t) return;
-  setSt(t, 'Completed');
-  (t.links || []).forEach((l) => {
-    if (l.qc && l.qc.on) l.qc = { ...l.qc, st: 'Pass', on: false, by: ME || 'Someone', at: TODAY };
-  });
-  save('tasks', t);
-  logIt('completed “' + t.n + '”', t.id);
-  say('Marked completed: ' + t.n);
-  render();
+  applyTaskStatus(t, 'Completed', { logMsg: 'completed “' + t.n + '”', toastMsg: 'Marked completed: ' + t.n });
 }
 /* Sponsor follow-ups (discussion log "next follow-up") and open deliverables, as work items for their people. */
 function spItems(n) {
@@ -1055,7 +1389,7 @@ function dash() {
       sp = mine.filter((x) => x.tier !== TIERS[6]),
       ex = mine.length - sp.length,
       is = initByLead.get(n) || [];
-    return `<div class="pr" data-q=""><div class="pr-who">${av(n)}<div><a class="l" href="${hl(n)}">${esc(n)}</a>${availBadge(n)}<div class="mut sm">${esc(r)}</div></div></div>
+    return `<div class="pr" data-q=""><div class="pr-who">${av(n)}<div class="pr-nm"><a class="l" href="${hl(n)}">${esc(n)}</a><div class="mut sm">${esc(r)}</div>${availBadge(n)}</div></div>
  <div class="pr-in">${
    is
      .map((i) => {
@@ -1068,9 +1402,49 @@ function dash() {
  <div class="pr-sp">${mine.length ? `${sp.map((x) => `<a class="tag ${tcls(x.tier)}" href="#sp/${x.id}">${esc(x.n)}</a>`).join('')}${ex ? `<a class="tag" href="#spons">+${ex} potential sponsors</a>` : ''}` : '<span class="mut sm">None</span>'}</div>
  <div class="pr-p"><div class="row"><div style="flex:1">${bar(p)}</div><b>${p}%</b></div></div></div>`;
   };
-  const shownTasks = DASH_MINE && ME ? liveOut.filter((t) => t.o.includes(ME) || t.s.includes(ME)) : liveOut,
+  const scopedTasks = DASH_MINE && ME ? liveOut.filter((t) => t.o.includes(ME) || t.s.includes(ME)) : liveOut,
+    cSoon = scopedTasks.filter(soon).length,
+    cOver = scopedTasks.filter(over).length,
+    cUn = scopedTasks.filter((t) => !t.o.length).length,
+    cHigh = scopedTasks.filter((t) => t.p === 'High').length,
+    shownTasks =
+      DASH_CHIP === 'soon'
+        ? scopedTasks.filter(soon)
+        : DASH_CHIP === 'over'
+          ? scopedTasks.filter(over)
+          : DASH_CHIP === 'unassigned'
+            ? scopedTasks.filter((t) => !t.o.length)
+            : DASH_CHIP === 'high'
+              ? scopedTasks.filter((t) => t.p === 'High')
+              : scopedTasks,
+    chips = [
+      ['soon', 'Due this week', cSoon],
+      ['over', 'Overdue', cOver],
+      ['unassigned', 'Unassigned', cUn],
+      ['high', 'High priority', cHigh],
+    ].filter(([k, , n]) => n > 0 || DASH_CHIP === k),
     nAct = actUnread();
-  return `<section class="welcome"><div><h1>Good ${hr < 12 ? 'morning' : hr < 18 ? 'afternoon' : 'evening'}${ME ? ', ' + esc(ME) : ''}!</h1></div><div class="row wel-act"><button type="button" class="g" onclick="weeklyDigest()">${I('<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>')} Weekly update</button><button type="button" class="g act-btn" onclick="activityOpen()">${I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')} Activity${nAct ? `<span class="act-dot">${nAct}</span>` : ''}</button></div></section><div class="tiles"><div class="tl"><b>${ovPct}%</b><span>Overall progress</span></div><button type="button" class="tl tl-btn" title="View completed tasks" onclick="viewLogs('')"><b>${nDone}</b><span>Completed</span></button><button type="button" class="tl tl-btn" onclick="location.hash='avail'"><b>${nSoon}</b><span>Due this week</span></button><button type="button" class="tl tl-btn${nOver ? ' late' : ''}" onclick="${nOver ? "dashFilter('over')" : nqc ? "location.hash='qc'" : ''}"><b>${nOver}</b><span>Overdue${nqc ? ` · <a class="l" href="#qc" onclick="event.stopPropagation()">${nqc} in QC</a>` : ''}</span></button></div><div class="sec"><span>Action Items <span class="sec-n">${shownTasks.length}</span></span><span class="row">${taskViewToggle()}${ME ? `<span class="seg" role="group" aria-label="Task scope"><button type="button" class="${DASH_MINE ? '' : 'on'}" onclick="DASH_MINE=false;render()">All</button><button type="button" class="${DASH_MINE ? 'on' : ''}" onclick="DASH_MINE=true;render()">Mine</button></span>` : ''}<button class="p" onclick="edit('','','${DASH_MINE && ME ? esc(ME).replace(/'/g, '’') : ''}')">+ Add item</button></span></div><div class="card np">${taskViewRender(shownTasks, 1, 1, DASH_MINE ? 'None of your tasks are outstanding.' : 'Nothing outstanding.', DASH_MINE && ME ? S.tasks.filter((t) => done(t) && (t.o.includes(ME) || t.s.includes(ME))) : S.tasks.filter(done))}</div>${
+  return `<section class="welcome"><div><h1>Good ${hr < 12 ? 'morning' : hr < 18 ? 'afternoon' : 'evening'}${ME ? ', ' + esc(ME) : ''}!</h1></div><div class="row wel-act"><button type="button" class="g" data-ic="label" onclick="weeklyDigest()">${I('<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>')}<span>Weekly update</span></button><button type="button" class="g act-btn" data-ic="label" onclick="activityOpen()">${I('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}<span>Activity</span>${nAct ? `<span class="act-dot">${nAct}</span>` : ''}</button></div></section><div class="tiles"><div class="tl"><b>${ovPct}%</b><span>Overall progress</span></div><button type="button" class="tl tl-btn" title="View completed tasks" onclick="viewLogs('')"><b>${nDone}</b><span>Completed</span></button><button type="button" class="tl tl-btn${DASH_CHIP === 'soon' ? ' active' : ''}" title="Filter tasks due this week" onclick="dashFilter('soon')"><b>${nSoon}</b><span>Due this week</span></button><button type="button" class="tl tl-btn${nOver ? ' late' : ''}${DASH_CHIP === 'over' ? ' active' : ''}" title="Filter overdue tasks" onclick="${nOver || DASH_CHIP === 'over' ? "dashFilter('over')" : nqc ? "location.hash='qc'" : ''}"><b>${nOver}</b><span>Overdue${nqc ? ` · <span class="l" onclick="event.stopPropagation();location.hash='qc'">${nqc} in QC</span>` : ''}</span></button></div><div class="sec"><span>Action Items <span class="sec-n">${shownTasks.length}</span></span><span class="row">${taskViewToggle()}${
+    ME
+      ? segBar(
+          [
+            { text: 'All', active: !DASH_MINE, onclick: 'DASH_MINE=false;render()' },
+            { text: 'Mine', active: DASH_MINE, onclick: 'DASH_MINE=true;render()' },
+          ],
+          'Task scope',
+        )
+      : ''
+  }<button class="p" onclick="edit('','','${DASH_MINE && ME ? esc(ME).replace(/'/g, '’') : ''}')">+ Add item</button></span></div>${pillBar(
+    chips.map(([k, lbl_, n]) => ({
+      text: lbl_,
+      count: n,
+      active: DASH_CHIP === k,
+      tone: k === 'over' ? 'bad' : '',
+      cls: 'dchip',
+      onclick: `dashFilter('${k}')`,
+    })),
+    { label: 'Quick filters', cls: 'dchips', clearFn: DASH_CHIP ? "DASH_CHIP='';render()" : '' },
+  )}<div class="card np">${taskViewRender(shownTasks, 1, 1, DASH_CHIP ? 'No tasks match this filter.' : DASH_MINE ? 'None of your tasks are outstanding.' : 'Nothing outstanding.', DASH_MINE && ME ? S.tasks.filter((t) => done(t) && (t.o.includes(ME) || t.s.includes(ME))) : S.tasks.filter(done))}</div>${
     spw.length
       ? `<div class="sec"><span>Sponsor follow-ups due this week <span class="sec-n">${spw.length}</span></span></div><div class="card np">${spTable(spw)}</div>`
       : ''
@@ -1095,7 +1469,7 @@ const icard = (i) => {
   return `<a class="itr" style="--c:${c}" href="#init/${i.id}"><span class="ico">${ic}</span><span class="itn"><b>${esc(i.n)}</b>${sp.length ? `<small>${esc(sps)}</small>` : ''}</span><span class="avs">${i.lead.map(av).join('')}${supOf(
     i,
   )
-    .map((n) => av(n).replace('class="av"', 'class="av sup"'))
+    .map((n) => av(n, 'sup'))
     .join(
       '',
     )}</span><span class="itp">${bar(pct(t), c)}<b>${t.filter(done).length}/${t.length}</b></span><span class="itx">${
@@ -1106,9 +1480,98 @@ const icard = (i) => {
 };
 // At-risk initiatives first, finished ones last.
 const IRANK = { 'At Risk': 0, 'In Progress': 1, 'Not Started': 2, Completed: 3 };
+// Default 2026/27 tenure windows & flagship milestones for the Roadmap view.
+const RM_SPAN = {
+  SSD: ['2026-08-01', '2026-09-20', '2026-09-10'],
+  SOC: ['2026-07-01', '2027-03-31'],
+  TAB: ['2026-07-01', '2027-08-31'],
+  TOWN: ['2026-09-15', '2026-11-20', '2026-11-05'],
+  BMS: ['2026-11-01', '2027-03-15', '2026-11-20'],
+  FINLIT: ['2026-12-01', '2027-02-28'],
+  CASE: ['2026-07-15', '2027-04-15'],
+  RCE: ['2026-12-01', '2027-03-31'],
+  CCBF: ['2027-01-15', '2027-03-31'],
+  CCLC: ['2027-01-15', '2027-03-31'],
+  CCET: ['2027-01-15', '2027-03-31'],
+  TMCF: ['2026-11-01', '2027-04-10', '2027-04-02'],
+  SMCS: ['2027-01-10', '2027-04-20', '2027-04-10'],
+  EXP: ['2027-05-15', '2027-08-31'],
+};
+function initRoadmap() {
+  const startMs = Date.parse('2026-07-01T00:00:00Z'),
+    endMs = Date.parse('2027-08-31T00:00:00Z'),
+    totMs = endMs - startMs,
+    pos = (isoStr) => Math.max(0, Math.min(100, ((Date.parse(isoStr + 'T00:00:00Z') - startMs) / totMs) * 100));
+  const months = [
+    ['Jul', '2026-07-01'],
+    ['Aug', '2026-08-01'],
+    ['Sep', '2026-09-01'],
+    ['Oct', '2026-10-01'],
+    ['Nov', '2026-11-01'],
+    ['Dec', '2026-12-01'],
+    ['Jan ’27', '2027-01-01'],
+    ['Feb', '2027-02-01'],
+    ['Mar', '2027-03-01'],
+    ['Apr', '2027-04-01'],
+    ['May', '2027-05-01'],
+    ['Jun', '2027-06-01'],
+    ['Jul', '2027-07-01'],
+    ['Aug', '2027-08-01'],
+  ];
+  const todayX = pos(TODAY);
+  const rows = INITS.map((i) => {
+    const t = tasksOf(i.id),
+      p = pct(t),
+      { c, ic } = ci(i.id),
+      st = istat(i.id),
+      def = RM_SPAN[i.id] || ['2026-10-01', '2027-04-30'];
+    let sD = def[0],
+      eD = def[1];
+    t.forEach((x) => {
+      const dd = dueOf(x);
+      if (!dd) return;
+      if (dd < sD) sD = dd;
+      if (dd > eD) eD = dd;
+    });
+    const left = pos(sD),
+      width = Math.max(3, pos(eD) - left),
+      ms = def[2] ? pos(def[2]) : null;
+    return `<div class="rm-r"><a class="rm-lbl" href="#init/${i.id}" style="--c:${c}"><span class="ico">${ic}</span><span class="rm-nm"><b>${esc(i.n)}</b><small class="mut">${p}% · <span class="d-${sc(st)}">${st}</span></small></span></a><div class="rm-trk"><a class="rm-bar" href="#init/${i.id}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;--c:${c}" title="${esc(i.n)} (${esc(i.tl || sD + ' – ' + eD)}) · ${p}% done"><i style="width:${p}%"></i><span>${esc(i.id)}</span></a>${ms !== null ? `<span class="rm-ms" style="left:${ms.toFixed(2)}%;--c:${c}" title="Key date: ${fdate(def[2])}"></span>` : ''}<span class="rm-now" style="left:${todayX.toFixed(2)}%"></span></div></div>`;
+  }).join('');
+  // Team availability heatband across 28 half-month buckets
+  const heatCells = [];
+  for (let mIdx = 0; mIdx < months.length; mIdx++) {
+    const ym = months[mIdx][1].slice(0, 7);
+    [
+      [ym + '-01', ym + '-15'],
+      [ym + '-16', ym + '-31'],
+    ].forEach(([a, b]) => {
+      const hits = (S.avail || []).filter((e) => e.av !== 'Available' && e.start <= b && (e.end || e.start) >= a),
+        whoU = new Set(hits.filter((e) => e.av === 'Unavailable').map((e) => e.who)),
+        whoL = new Set(hits.filter((e) => e.av === 'Limited').map((e) => e.who)),
+        cls = whoU.size >= 3 ? 'r' : whoU.size ? 'a' : whoL.size ? 'y' : '',
+        tip = hits.length
+          ? `${fdate(a)} – ${b.slice(8)}: ${[...whoU].length ? [...whoU].join(', ') + ' unavailable' : ''}${whoU.size && whoL.size ? '; ' : ''}${whoL.size ? [...whoL].join(', ') + ' limited' : ''}`
+          : 'Everyone free';
+      heatCells.push(`<span class="rm-hc ${cls}" title="${esc(tip)}"></span>`);
+    });
+  }
+  return `<div class="card np rm-wrap"><div class="rm"><div class="rm-r rm-h"><div class="rm-lbl mut sm">Initiative</div><div class="rm-trk rm-ms-h">${months.map(([l]) => `<span>${l}</span>`).join('')}<span class="rm-now rm-now-lbl" style="left:${todayX.toFixed(2)}%">Today</span></div></div>${rows}<div class="rm-r rm-av"><div class="rm-lbl mut sm"><b>Team availability</b><small>Exam / travel heatband</small></div><div class="rm-trk rm-heat">${heatCells.join('')}<span class="rm-now" style="left:${todayX.toFixed(2)}%"></span></div></div></div></div>`;
+}
 const inits = () => {
   const ranked = INITS.map((i) => [i, IRANK[istat(i.id)]]).sort((a, b) => a[1] - b[1]);
-  return `<div class="hd"><h2>Initiative Tracker</h2><button class="p" onclick="initForm()">+ Add initiative</button></div><div class="card np itb"><div class="itr ith" aria-hidden="true"><span></span><span>Initiative</span><span>Team</span><span>Progress</span><span>Next step</span><span>Status</span></div>${ranked.map(([i]) => icard(i)).join('')}</div>`;
+  const toggle = segBar(
+    [
+      { text: 'List', active: INIT_VIEW === 'list', onclick: "setInitView('list')" },
+      { text: 'Roadmap', active: INIT_VIEW === 'roadmap', onclick: "setInitView('roadmap')" },
+    ],
+    'Initiative view',
+  );
+  return `<div class="hd"><h2>Initiative Tracker</h2><span class="row">${toggle}<button class="p" onclick="initForm()">+ Add initiative</button></span></div>${
+    INIT_VIEW === 'roadmap'
+      ? initRoadmap()
+      : `<div class="card np itb"><div class="itr ith" aria-hidden="true"><span></span><span>Initiative</span><span>Team</span><span>Progress</span><span>Next step</span><span>Status</span></div>${ranked.map(([i]) => icard(i)).join('')}</div>`
+  }`;
 };
 function initPage(id) {
   const i = ini(id),
@@ -1129,8 +1592,8 @@ function initPage(id) {
     return `<a class="tag ${tcls(x.tier)}" href="#sp/${x.id}">${esc(x.n)}${e ? ` · ${esc(e.st)}` : ''}</a>`;
   };
   return `<a class="l back" href="#inits">${I('<path d="M15 18l-6-6 6-6"/>')}Initiative Tracker</a><div class="ban" style="--c:${c}">${ring(p, c)}<div class="ban-m"><h2>${esc(i.n)}</h2><span class="tag w ${sc(s)}">${s}</span></div><div class="ban-act"><button class="g" data-ic="edit" aria-label="Edit initiative" title="Edit initiative" onclick="initForm('${id}')">${IC_EDIT_SVG}</button>${isCustom ? `<button class="g bad" data-ic="del" aria-label="Delete initiative" title="Delete initiative" onclick="ask('Delete this initiative?',()=>{del('inits','${id}');const ix=INITS.findIndex(x=>x.id==='${id}');if(ix>=0)INITS.splice(ix,1);rebuildInitIndex();location.hash='inits'})">${IC_DEL_SVG}</button>` : ''}</div></div>
- <div class="grid g2"><div class="card"><h3 style="margin-top:0">Purpose & objectives</h3><p>${esc(i.pur)}</p><h3>Expected outcomes</h3><p>${esc(i.out)}</p><h3>Timeline</h3><p>${esc(i.tl)}</p>${i.ctx ? `<h3>Latest update</h3><p>${esc(i.ctx)}</p>` : ''}</div>
- <div class="card"><h3 style="margin-top:0">Team</h3><p><b>PIC:</b> ${i.lead.length ? i.lead.map((n) => `<a class="l" href="${hl(n)}">${esc(n)}</a>`).join(', ') : UNT}</p>${sup.length ? `<p><b>Supporting:</b> ${sup.map((n) => `<a class="l" href="${hl(n)}">${esc(n)}</a>`).join(', ')}</p>` : ''}<h3>Sponsors & partners</h3><div>${sps.map(spTag).join('')}${(
+ <div class="grid g2"><div class="card"><h3>Purpose & objectives</h3><p>${esc(i.pur)}</p><h3>Expected outcomes</h3><p>${esc(i.out)}</p><h3>Timeline</h3><p>${esc(i.tl)}</p>${i.ctx ? `<h3>Latest update</h3><p>${esc(i.ctx)}</p>` : ''}</div>
+ <div class="card"><h3>Team</h3><p><b>PIC:</b> ${i.lead.length ? i.lead.map((n) => `<a class="l" href="${hl(n)}">${esc(n)}</a>`).join(', ') : UNT}</p>${sup.length ? `<p><b>Supporting:</b> ${sup.map((n) => `<a class="l" href="${hl(n)}">${esc(n)}</a>`).join(', ')}</p>` : ''}<h3>Sponsors & partners</h3><div>${sps.map(spTag).join('')}${(
    i.xs || []
  )
    .filter((x) => !sps.some((sp) => sp.n === x))
@@ -1187,7 +1650,7 @@ const trow = (t, full) => {
       full ? `<span class="tini" style="--c:${c}">${ic}<span>${esc(iname)}</span></span>` : '',
       t.p === 'Medium' ? '' : `<span class="tpri ${t.p === 'High' ? 'hi' : ''}">${t.p} priority</span>`,
     ].filter(Boolean);
-  return `<tr class="click ${ov ? 'ov' : ''} ${dn ? 'dn' : ''}" data-q="${esc([t.n, t.note, t.d, t.o.join(' '), t.i, iname, t.st, t.p].join(' ').toLowerCase())}" data-fs="${esc(t.st)}" data-fp="${esc(t.p)}" data-fo="${esc('|' + t.o.join('|') + '|')}" data-fi="${esc(t.i)}" onclick="viewItem('${t.id}')"><td><div class="tnm" title="${esc(t.n)}">${esc(t.n)}</div>${meta.length ? `<div class="tmeta">${meta.join('')}</div>` : ''}</td><td>${towner(t)}</td><td class="tdue ${ov ? 'redt' : ''}">${apxOf(t.when) ? esc(t.when.replace(/ \d{4}$/, '')) : t.due ? sdate(t.due) : esc(t.when || 'TBC')}${wsub(t)}</td><td><select class="ss ${sc(t.st)}" data-st="${t.id}" onclick="event.stopPropagation()">${ST.map((x) => `<option ${x === t.st ? 'selected' : ''}>${x}</option>`).join('')}</select></td><td class="tact"><button data-ic="edit" aria-label="Edit" title="Edit" onclick="event.stopPropagation();edit('${t.id}')">${IC_EDIT_SVG}</button> <button class="g bad" data-ic="del" aria-label="Delete" title="Delete" onclick="event.stopPropagation();ask('Delete this task?',()=>del('tasks','${t.id}'))">${IC_DEL_SVG}</button></td></tr>`;
+  return `<tr class="click ${ov ? 'ov' : ''} ${dn ? 'dn' : ''}" data-q="${esc([t.n, t.note, t.d, t.o.join(' '), t.i, iname, t.st, t.p].join(' ').toLowerCase())}" data-fs="${esc(t.st)}" data-fp="${esc(t.p)}" data-fo="${esc('|' + t.o.join('|') + '|')}" data-fi="${esc(t.i)}" onclick="viewItem('${t.id}')"><td><div class="tnm" title="${esc(t.n)}">${esc(t.n)}</div>${meta.length ? `<div class="tmeta">${meta.join('')}</div>` : ''}</td><td>${towner(t)}</td><td class="tdue ${ov ? 'redt' : ''}">${shortDue(t, 'TBC')}${wsub(t)}</td><td><select class="ss ${sc(t.st)}" data-st="${t.id}" aria-label="Task status" onclick="event.stopPropagation()">${ST.map((x) => `<option ${x === t.st ? 'selected' : ''}>${x}</option>`).join('')}</select></td><td class="tact"><button type="button" class="g" data-ic="edit" aria-label="Edit" title="Edit" onclick="event.stopPropagation();edit('${t.id}')">${IC_EDIT_SVG}</button> <button type="button" class="g bad" data-ic="del" aria-label="Delete" title="Delete" onclick="event.stopPropagation();ask('Delete this task?',()=>del('tasks','${t.id}'))">${IC_DEL_SVG}</button></td></tr>`;
 };
 const tfbar = (l, ini_, own_) => {
   const opt = (a, all) =>
@@ -1368,11 +1831,12 @@ function ttInit() {
       run = () => gdRun(c);
     b.addEventListener('input', run);
     b.addEventListener('change', run);
-    c.querySelectorAll('.gsec').forEach((sec) =>
+    c.querySelectorAll('.gsec').forEach((sec) => {
+      if (sec.open) glossRenderGroup(sec);
       sec.addEventListener('toggle', () => {
         if (sec.open) glossRenderGroup(sec);
-      }),
-    );
+      });
+    });
   });
   document.querySelectorAll('.tt').forEach((w) => {
     if (!w.parentElement.querySelector('.tfb') && !w.closest('.gsec')) ttFit(w.parentElement);
@@ -1417,7 +1881,7 @@ function mePage(n) {
      return `<a class="ic" style="--c:${c}" href="#init/${i.id}"><div class="ich"><span class="ico">${ic}</span><span>${esc(i.n)}</span></div><div class="icb"><div class="row"><div style="flex:1">${bar(pct(t), c)}</div><b style="color:${c}">${pct(t)}%</b></div><div class="ic-ft mut sm"><span>${m.filter(done).length}/${m.length} tasks done</span><span class="dst d-${sc(st)}">${st}</span></div></div></a>`;
    })
    .join('')}</div>
- ${mine.length ? `<div class="sec"><span>${isMe ? 'My' : esc(n) + '’s'} Sponsors <span class="sec-n">${mine.length}</span></span></div><div class="grid g4 hs4">${sp.map((x) => `<a class="sc ${tcls(x.tier)}" href="#sp/${x.id}"><div class="lg">${logo(x)}</div><b>${esc(x.n)}</b><div><span class="tag ${tcls(x.tier)}">${esc(x.tier)}</span></div></a>`).join('')}${ex ? `<a class="sc tr6" href="#spons"><div class="lg"><span class="mono">+${ex}</span></div><b>Potential Sponsors</b></a>` : ''}</div>` : ''}
+ ${mine.length ? `<div class="sec"><span>${isMe ? 'My' : esc(n) + '’s'} Sponsors <span class="sec-n">${mine.length}</span></span></div><div class="grid ${sp.length + (ex ? 1 : 0) === 3 ? 'g3' : 'g4'} hs4">${sp.map((x) => `<a class="sc ${tcls(x.tier)}" href="#sp/${x.id}"><div class="lg">${logo(x)}</div><b>${esc(x.n)}</b><div><span class="tag ${tcls(x.tier)}">${esc(x.tier)}</span></div></a>`).join('')}${ex ? `<a class="sc sc-more tr6" href="#spons"><b>+${ex}</b><span class="mut sm">Potential Sponsors</span></a>` : ''}</div>` : ''}
  ${spi.length ? `<div class="sec"><span>Sponsor follow-ups & deliverables <span class="sec-n">${spi.length}</span></span></div><div class="card np">${spTable(spi)}</div>` : ''}
  <div class="sec"><span>Action Items <span class="sec-n">${l.filter(live).length}</span></span><span class="row">${taskViewToggle()}<button class="g" onclick="viewLogs('${esc(n).replace(/'/g, '’')}')">Show completed</button><button class="p" onclick="edit('','','${esc(n).replace(/'/g, '’')}')">+ Add item</button></span></div><div class="card np">${taskViewRender(
    l.filter(live),
@@ -1438,11 +1902,8 @@ function viewItem(id) {
   const t = S.tasks.find((x) => x.id === id);
   if (!t) return;
   const d = $('#dlg'),
-    row = (k, v) => (v ? `<div class="vi-r"><span class="mut sm">${k}</span><div>${v}</div></div>` : ''),
-    copyUrl = (u) => {
-      if (navigator.clipboard && navigator.clipboard.writeText)
-        navigator.clipboard.writeText(u).then(() => say('Link copied'));
-    };
+    row = kvRow,
+    copyUrl = (u) => copyText(u, 'Link copied');
   // History: newest first, without repeating the task title; older entries fold away.
   const hl = (S.log || [])
       .filter((x) => x.tid === id || (!x.tid && String(x.text || '').includes('“' + t.n + '”')))
@@ -1467,7 +1928,7 @@ function viewItem(id) {
           )
           .join('')
       : '';
-  d.innerHTML = `<h3 tabindex="-1" autofocus style="margin-top:0;max-width:none;outline:none">${esc(t.n)}</h3>${vtab([
+  d.innerHTML = `<h3 tabindex="-1" autofocus style="max-width:none;outline:none">${esc(t.n)}</h3>${vtab([
     ['Initiative', t.i ? `<a href="#init/${t.i}" onclick="$('#dlg').close()">${ichip(t.i)}</a>` : ''],
     [
       'Status',
@@ -1482,7 +1943,7 @@ function viewItem(id) {
   ])}${row('Description', esc(t.d).replace(/\n/g, '<br>'))}${row(
     'Notes',
     `${t.note ? `<div class="vi-nt">${esc(t.note).replace(/\n/g, '<br>')}</div>` : ''}<div class="vi-qn"><input id="vi_note" placeholder="Add a quick update…" aria-label="Quick progress note"><button type="button" class="g" id="vi_nadd">Add</button></div>`,
-  )}${viLinks ? row('Links', viLinks) : ''}${row('History', hist)}<div class="frow">${!done(t) ? '<button class="p" id="vi_dn">Mark completed</button>' : ''}<button class="${done(t) ? 'p' : 'g'}" id="vi_e">Edit details</button><button class="g" id="vi_x" style="margin-left:auto">Close</button></div>`;
+  )}${viLinks ? row('Links', viLinks) : ''}${row('History', hist)}<div class="frow">${!done(t) ? '<button class="p" id="vi_dn">Mark completed</button>' : ''}<button class="${done(t) ? 'p' : 'g'}" id="vi_e">Edit details</button><button class="g" id="vi_x">Close</button></div>`;
   $('#vi_x').onclick = () => d.close();
   $('#vi_e').onclick = () => edit(id);
   if ($('#vi_dn'))
@@ -1491,15 +1952,7 @@ function viewItem(id) {
       markDone(id);
     };
   $('#vi_st').onchange = (e) => {
-    const nv = e.target.value;
-    setSt(t, nv);
-    if (nv === 'Completed')
-      (t.links || []).forEach(
-        (l) => l.qc && l.qc.on && (l.qc = { ...l.qc, st: 'Pass', on: false, by: ME || 'Someone', at: TODAY }),
-      );
-    save('tasks', t);
-    logIt('set status of “' + t.n + '” to ' + t.st, t.id);
-    render();
+    applyTaskStatus(t, e.target.value);
     viewItem(id);
   };
   const addQuickNote = () => {
@@ -1548,7 +2001,7 @@ function viewLogs(n, ini_) {
       .filter((t) => (!n || t.o.includes(n) || t.s.includes(n)) && (!ini_ || t.i === ini_) && done(t))
       .sort((x, y) => (y.doneAt || y.upd || '').localeCompare(x.doneAt || x.upd || '')),
     d = $('#dlg');
-  d.innerHTML = `<h3 style="margin-top:0">Completed items (${l.length})</h3>${
+  d.innerHTML = `<h3>Completed items (${l.length})</h3>${
     l.length
       ? `<div class="wrap tk tkd"><table><tr><th>Task</th><th>Assigned</th><th>Completed</th><th></th></tr>${l
           .map((t) => {
@@ -1557,7 +2010,7 @@ function viewLogs(n, ini_) {
           })
           .join('')}</table></div>`
       : '<div class="mut">No completed items yet.</div>'
-  }<div class="frow"><button class="g" id="lg_x" style="margin-left:auto">Close</button></div>`;
+  }<div class="frow"><button class="g" id="lg_x">Close</button></div>`;
   $('#lg_x').onclick = () => d.close();
   d.querySelectorAll('[data-ro]').forEach(
     (b) =>
@@ -1573,6 +2026,64 @@ function viewLogs(n, ini_) {
   d.showModal();
 }
 /* ---- sponsors ---- */
+const MX_SHORT = {
+  TMCF: 'TMCF',
+  SMCS: 'SMCS',
+  CCBF: 'CC: B&F',
+  CCLC: 'CC: L&C',
+  CCET: 'CC: E&T',
+  CASE: 'Case',
+  FINLIT: 'FinLit',
+  RCE: 'RCE',
+  EXP: 'IEP',
+};
+const ENG_SHORT = {
+  'Potential engagement': 'Potential',
+  'Under discussion': 'Discussing',
+  Agreed: 'Agreed',
+  Confirmed: 'Confirmed',
+  Completed: 'Done',
+  'Not proceeding': 'Declined',
+};
+function spMatrix(main, oth) {
+  const coreIds = ['TMCF', 'SMCS', 'CCBF', 'CCLC', 'CCET', 'CASE', 'FINLIT', 'RCE'],
+    extraIds = [
+      ...new Set(S.sponsors.flatMap((s) => (s.eng || []).map((e) => e.i)).filter((id) => id && !coreIds.includes(id))),
+    ],
+    cols = [...coreIds, ...extraIds].filter((id) => INIT_MAP.has(id));
+  const allSp = [...main, ...oth];
+  const confCounts = cols.map(
+    (cid) =>
+      allSp.filter((s) => (s.eng || []).some((e) => e.i === cid && ['Agreed', 'Confirmed', 'Completed'].includes(e.st)))
+        .length,
+  );
+  const rowHtml = (s) => {
+    const byInit = new Map();
+    (s.eng || []).forEach((e) => {
+      if (e.i && !byInit.has(e.i)) byInit.set(e.i, e);
+    });
+    return `<tr><td class="mx-sp"><a class="l" href="#sp/${s.id}"><b>${esc(s.sh || s.n)}</b></a><div class="mut sm">${esc(s.tier)} · ${esc(s.lia)}</div></td>${cols
+      .map((cid) => {
+        const e = byInit.get(cid);
+        if (e) {
+          const col = ECOL[e.st] || 'var(--color-muted)';
+          return `<td class="mx-c"><button type="button" class="mx-st" style="--st:${col}" title="${esc(s.n)} × ${esc(ini(cid).n)}: ${esc(e.st)}" onclick="engForm('${s.id}','${e.id}')">${esc(ENG_SHORT[e.st] || e.st)}</button></td>`;
+        }
+        return `<td class="mx-c"><button type="button" class="mx-add" data-ic="none" aria-label="Add ${esc(s.n)} engagement for ${esc(ini(cid).n)}" title="Add engagement" onclick="engForm('${s.id}','','${cid}')">+</button></td>`;
+      })
+      .join('')}</tr>`;
+  };
+  return `<div class="card np"><div class="wrap mx-wrap"><table class="mx"><thead><tr><th>Sponsor</th>${cols
+    .map(
+      (cid, ix) =>
+        `<th title="${esc(ini(cid).n)}"><a href="#init/${cid}">${esc(MX_SHORT[cid] || cid)}</a><div class="mx-cnt mut">${confCounts[ix]} confirmed</div></th>`,
+    )
+    .join('')}</tr></thead><tbody>${main.map(rowHtml).join('')}${
+    oth.length
+      ? `<tr class="mx-div"><td colspan="${cols.length + 1}" class="mut sm">Potential Sponsors (${oth.length})</td></tr>${oth.map(rowHtml).join('')}`
+      : ''
+  }</tbody></table></div></div>`;
+}
 function spons() {
   const main = S.sponsors.filter((s) => s.tier !== TIERS[6]),
     oth = S.sponsors.filter((s) => s.tier === TIERS[6]);
@@ -1598,13 +2109,24 @@ function spons() {
   }
   if (singles.length) groups.push(['Partners', singles, true]);
   const pic1 = new Set(oth.map((s) => s.lia)).size === 1 ? oth[0].lia : ''; // same PIC for all: say it once
-  return `<div class="hd"><h2>Sponsor Tracker</h2><button class="p" onclick="addOrg()">+ Add sponsor</button></div>${groups
-    .map(
-      ([t, g, mixed]) =>
-        `<div class="sec"><span>${esc(t)} <span class="sec-n">${g.length}</span></span></div><div class="grid g4">${g.map((s) => card(s, mixed)).join('')}</div>`,
-    )
-    .join('')}
- <div class="sec"><span>Potential sponsors <span class="sec-n">${oth.length}</span>${pic1 ? ` <span class="mut sm">· PIC: ${esc(pic1)}</span>` : ''}</span></div><div class="grid g4">${oth.map((s) => `<a class="sc tr6" href="#sp/${s.id}"><div class="row"><div class="lg" style="width:48px;height:48px;margin:0">${logo(s)}</div><div><b>${esc(s.n)}</b>${pic1 ? '' : `<div class="sm mut">PIC: ${esc(s.lia)}</div>`}</div></div></a>`).join('')}</div>`;
+  const toggle = segBar(
+    [
+      { text: 'Cards', active: SP_VIEW === 'cards', onclick: "setSpView('cards')" },
+      { text: 'Matrix', active: SP_VIEW === 'matrix', onclick: "setSpView('matrix')" },
+    ],
+    'Sponsor view',
+  );
+  return `<div class="hd"><h2>Sponsor Tracker</h2><span class="row">${toggle}<button class="p" onclick="addOrg()">+ Add sponsor</button></span></div>${
+    SP_VIEW === 'matrix'
+      ? spMatrix(main, oth)
+      : `${groups
+          .map(
+            ([t, g, mixed]) =>
+              `<div class="sec"><span>${esc(t)} <span class="sec-n">${g.length}</span></span></div><div class="grid ${g.length === 3 ? 'g3' : 'g4'}">${g.map((s) => card(s, mixed)).join('')}</div>`,
+          )
+          .join('')}
+ <div class="sec"><span>Potential sponsors <span class="sec-n">${oth.length}</span>${pic1 ? ` <span class="mut sm">· PIC: ${esc(pic1)}</span>` : ''}</span></div><div class="grid g4">${oth.map((s) => `<a class="sc tr6" href="#sp/${s.id}"><div class="row"><div class="lg" style="width:48px;height:48px;margin:0">${logo(s)}</div><div><b>${esc(s.n)}</b>${pic1 ? '' : `<div class="sm mut">PIC: ${esc(s.lia)}</div>`}</div></div></a>`).join('')}</div>`
+  }`;
 }
 function addOrg() {
   form(
@@ -1654,7 +2176,7 @@ function dlvSt(id, d, v) {
   if (['Confirmed', 'In progress', 'Delivered'].includes(v) && !x.ev) {
     const dlg = $('#dlg');
     let saved = false;
-    dlg.innerHTML = `<h3 style="margin-top:0">Evidence required</h3><p class="mut sm">${esc(s.n)} · ${esc(x.n)} → <b>${esc(v)}</b></p><label for="dlv_ev">Evidence of agreement</label><input id="dlv_ev" placeholder="e.g. Signed MoU, email confirmation on 12 Nov"><div class="frow"><button class="p" id="de_ok">Save &amp; mark ${esc(v)}</button><button class="g" id="de_no" style="margin-left:auto">Cancel</button></div>`;
+    dlg.innerHTML = `<h3>Evidence required</h3><p class="mut sm">${esc(s.n)} · ${esc(x.n)} → <b>${esc(v)}</b></p><label for="dlv_ev">Evidence of agreement</label><input id="dlv_ev" placeholder="e.g. Signed MoU, email confirmation on 12 Nov"><div class="frow"><button class="p" id="de_ok">Save &amp; mark ${esc(v)}</button><button class="g" id="de_no">Cancel</button></div>`;
     $('#de_ok').onclick = () => {
       const ev = $('#dlv_ev').value.trim();
       if (!ev) return say('Please enter evidence of the agreement');
@@ -1719,7 +2241,7 @@ function form(title, Fs, v, cb, dl) {
           (ty === 'ms' || ty === 'msx' || ty === 'mss' || ty === 'mssx'
             ? `<details class="dd" id="f_${k}"><summary>${esc(MV(k, ty).join(', ')) || 'Select…'}</summary><div class="ddl">${o.map((x) => `<label><input type="checkbox" value="${esc(x)}" ${MV(k, ty).includes(x) ? 'checked' : ''}>${esc(x)}</label>`).join('')}${ty === 'msx' || ty === 'mssx' ? `<label class="ddo"><input type="checkbox" class="oth">Others…</label><div class="ddn" hidden><input type="text" class="nn" placeholder="New name" aria-label="New name"><button type="button" class="p nb">Add</button></div>` : ''}</div></details>`
             : ty === 'pill'
-              ? `<div class="fpills" id="f_${k}" data-val="${esc(v[k] || o[0])}">${o.map((x) => `<button type="button" class="fpill${x === (v[k] || o[0]) ? ' on' : ''}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`
+              ? `<div class="fpills" id="f_${k}" data-val="${esc(v[k] || o[0])}">${o.map((x) => `<button type="button" class="fpill${x === (v[k] || o[0]) ? ' on' : ''}" data-v="${esc(x)}"><span>${esc(x)}</span></button>`).join('')}</div>`
               : ty === 'ta'
                 ? `<textarea id="f_${k}" rows=2>${esc(v[k])}</textarea>`
                 : ty === 'selv'
@@ -1732,7 +2254,7 @@ function form(title, Fs, v, cb, dl) {
       )
       .join('');
   $('#dlg').innerHTML =
-    `<h3 style="margin-top:0">${title}</h3>${h}<div class="frow"><button class="p" id="f_ok">Save</button>${dl ? '<button class="g bad" id="f_del">Delete</button>' : ''}<button class="g" style="margin-left:auto" onclick="$(\'#dlg\').close()">Cancel</button></div>`;
+    `<h3>${title}</h3>${h}<div class="frow"><button class="p" id="f_ok">Save</button>${dl ? '<button class="g bad" id="f_del">Delete</button>' : ''}<button class="g" onclick="$(\'#dlg\').close()">Cancel</button></div>`;
   $('#f_ok').onclick = () => {
     const r = { ...v };
     Fs.forEach(
@@ -1812,12 +2334,12 @@ function form(title, Fs, v, cb, dl) {
     });
   $('#dlg').showModal();
 }
-function engForm(sid, eid) {
+function engForm(sid, eid, defInit) {
   const s = sget(sid),
     e = s.eng.find((x) => x.id === eid) || {
       id: 'e' + Date.now(),
-      i: '',
-      k: '',
+      i: defInit || '',
+      k: defInit ? ini(defInit).n : '',
       st: ENG[0],
       nature: '',
       int: '',
@@ -1825,7 +2347,7 @@ function engForm(sid, eid) {
       out: '',
       next: '',
       pic: ppl(s.lia),
-      tl: '',
+      tl: defInit ? ini(defInit).tl || '' : '',
     };
   form(
     eid ? 'Edit initiative engagement' : 'Add initiative engagement',
@@ -1976,7 +2498,7 @@ function spPage(id) {
     fu = s.log.filter((e) => e.nd && !e.done).sort((a, b) => a.nd.localeCompare(b.nd)),
     last = lg.filter((e) => e.d <= TODAY)[0],
     o = (a, v) => a.map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join(''),
-    fc = (d) => (d < TODAY ? 'redt' : days(d) <= 7 ? 'warn' : ''),
+    fc = (d) => (d < TODAY ? 'redt' : days(d) <= 7 ? 'soont' : ''),
     kv = (l) =>
       (l = l.filter((x) => x[1])).length
         ? `<dl class="kv">${l.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`
@@ -1994,7 +2516,8 @@ function spPage(id) {
      ? `<div class="sp-strip"><div class="sp-meta"><span><b>Last contact:</b> ${last ? fdate(last.d) + ' (' + esc(last.ch) + ')' : '—'}</span><span><b>Next follow-up:</b> <span class="${fu[0] ? fc(fu[0].nd) : ''}">${fu[0] ? fdate(fu[0].nd) : '—'}</span></span>${upMeet.length ? `<span><b>Upcoming:</b> ${upMeet.map((e) => fdate(e.d)).join(', ')}</span>` : ''}${prevMeet.length ? `<span><b>Past meetings:</b> ${prevMeet.map((e) => fdate(e.d)).join(', ')}</span>` : ''}</div>${fu.length ? `<div class="sp-fu">${fu.map((e) => `<label class="sm fu1" title="${esc(e.com || e.sum)}"><input type="checkbox" onchange="flDone('${s.id}','${e.id}',this.checked)"> <span class="${fc(e.nd)}">${fdate(e.nd)}</span>: ${pjoin(e.nr)}, ${esc(e.com || e.sum)}</label>`).join('')}</div>` : ''}</div>`
      : ''
  }
- <div class="card"><h3 style="margin:0">Initiative engagements</h3><div class="mut sm sp-sub">Listed engagements are potential areas of interest, not confirmed commitments.</div>${
+ <div class="sec"><span>Initiative engagements <span class="sec-n">${s.eng.length}</span></span><span class="row"></span></div>
+ <div class="card"><div class="mut sm sp-sub">Listed engagements are potential areas of interest, not confirmed commitments.</div>${
    s.eng.length
      ? `<div class="elist">${s.eng
          .map(
@@ -2014,7 +2537,8 @@ function spPage(id) {
          .join('')}</div>`
      : '<div class="mut">No engagements recorded.</div>'
  }</div>
- <div class="card"><h3 style="margin:0">Engagement &amp; discussion log</h3>${
+ <div class="sec"><span>Engagement &amp; discussion log <span class="sec-n">${lg.length}</span></span><span class="row">${lg.length ? '' : `<button type="button" class="g sm" data-ic="label" onclick="logForm('${s.id}')">+ Log discussion</button>`}</span></div>
+ <div class="card${lg.length ? '' : ' card-em'}">${
    lg.length
      ? `<ol class="tline">${lg
          .map((e) => {
@@ -2030,10 +2554,12 @@ function spPage(id) {
            )}</div></li>`;
          })
          .join('')}</ol>`
-     : '<div class="mut" style="margin-top:var(--space-xs)">No discussions logged yet.</div>'
+     : '<div class="mut sm">No discussions logged yet.</div>'
  }</div>
- <div class="card"><h3 style="margin:0">Sponsorship deliverables</h3>${s.dlv.length ? `<div class="wrap tt" data-tk="dlv" style="margin-top:var(--space-sm)"><table><tr><th>Deliverable</th><th>Initiative</th><th>Responsible</th><th>Deadline</th><th>Status</th><th></th></tr>${s.dlv.map((d) => `<tr><td><b>${esc(d.n)}</b>${d.notes ? `<div class="mut sm">${esc(d.notes)}</div>` : ''}</td><td>${d.i ? `<a class="l" href="#init/${d.i}">${esc(ini(d.i).n)}</a>` : '—'}</td><td>${towner({ o: ppl(d.who) })}</td><td class="${d.due && d.st !== 'Delivered' ? fc(d.due) : ''}">${fdate(d.due)}</td><td><select class="ss ${dlvCls(d.st)}" aria-label="Deliverable status" onchange="dlvSt('${s.id}','${d.id}',this.value)">${o(DST, d.st)}</select></td><td class="tact"><button class="g" data-ic="edit" aria-label="Edit deliverable" title="Edit" onclick="dlvForm('${s.id}','${d.id}')">${IC_EDIT_SVG}</button> <button class="g bad" data-ic="del" aria-label="Delete deliverable" title="Delete" onclick="ask('Delete this deliverable?',()=>{const z=sget('${s.id}');z.dlv=z.dlv.filter(x=>x.id!=='${d.id}');save('sponsors',z)})">${IC_DEL_SVG}</button></td></tr>`).join('')}</table></div>` : '<div class="mut" style="margin-top:var(--space-xs)">No deliverables recorded.</div>'}</div>
- <div class="card"><h3 style="margin-top:0">Internal notes</h3><textarea rows=4 style="width:100%" onchange="setF('${s.id}','notes',this.value)">${esc(s.notes)}</textarea></div>`;
+ <div class="sec"><span>Sponsorship deliverables <span class="sec-n">${s.dlv.length}</span></span><span class="row">${s.dlv.length ? '' : `<button type="button" class="g sm" data-ic="label" onclick="dlvForm('${s.id}')">+ Add deliverable</button>`}</span></div>
+ <div class="card${s.dlv.length ? '' : ' card-em'}">${s.dlv.length ? `<div class="wrap tt" data-tk="dlv"><table><tr><th>Deliverable</th><th>Initiative</th><th>Responsible</th><th>Deadline</th><th>Status</th><th></th></tr>${s.dlv.map((d) => `<tr><td><b>${esc(d.n)}</b>${d.notes ? `<div class="mut sm">${esc(d.notes)}</div>` : ''}</td><td>${d.i ? `<a class="l" href="#init/${d.i}">${esc(ini(d.i).n)}</a>` : '—'}</td><td>${towner({ o: ppl(d.who) })}</td><td class="${d.due && d.st !== 'Delivered' ? fc(d.due) : ''}">${fdate(d.due)}${d.due && d.st !== 'Delivered' && d.due < TODAY ? ' <span class="tag bad">Overdue</span>' : ''}</td><td><select class="ss ${dlvCls(d.st)}" aria-label="Deliverable status" onchange="dlvSt('${s.id}','${d.id}',this.value)">${o(DST, d.st)}</select></td><td class="tact"><button type="button" class="g" data-ic="edit" aria-label="Edit deliverable" title="Edit" onclick="dlvForm('${s.id}','${d.id}')">${IC_EDIT_SVG}</button> <button type="button" class="g bad" data-ic="del" aria-label="Delete deliverable" title="Delete" onclick="ask('Delete this deliverable?',()=>{const z=sget('${s.id}');z.dlv=z.dlv.filter(x=>x.id!=='${d.id}');save('sponsors',z)})">${IC_DEL_SVG}</button></td></tr>`).join('')}</table></div>` : '<div class="mut sm">No deliverables recorded.</div>'}</div>
+ <div class="sec"><span>Internal notes</span><span class="row"></span></div>
+ <div class="card"><textarea rows=4 style="width:100%" aria-label="Internal notes" onchange="setF('${s.id}','notes',this.value)">${esc(s.notes)}</textarea></div>`;
 }
 
 /* ---- glossary ---- */
@@ -2089,8 +2615,8 @@ function viewLink(tid, lid) {
   if (!l) return;
   const d = $('#dlg'),
     q = l.qc,
-    row = (k, v) => (v ? `<div class="vi-r"><span class="mut sm">${k}</span><div>${v}</div></div>` : '');
-  d.innerHTML = `<h3 style="margin-top:0">${esc(lkName(l))}</h3>${row('Link', `<a class="l" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.url)}</a>`)}${t ? row('Action item', `<a class="l" href="#" id="vl_t">${esc(t.n)}</a>`) : ''}${t ? row('Initiative', t.i ? ichip(t.i) : '') : ''}${t ? row('Owner(s)', own(t)) : ''}${q && (q.on || q.st === 'Pass') ? row('QC status', `<span class="ss ${qcCls(q.st)}">${esc(q.st)}</span>`) + row('Reviewer note', esc(q.note || '').replace(/\n/g, '<br>')) + row('Last change', (q.by ? esc(q.by) + ' · ' : '') + (q.at ? fdate(q.at) : '')) : ''}<div class="frow"><button class="p" id="vl_e">Edit</button><button class="g" id="vl_x" style="margin-left:auto">Close</button></div>`;
+    row = kvRow;
+  d.innerHTML = `<h3>${esc(lkName(l))}</h3>${row('Link', `<a class="l" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.url)}</a>`)}${t ? row('Action item', `<a class="l" href="#" id="vl_t">${esc(t.n)}</a>`) : ''}${t ? row('Initiative', t.i ? ichip(t.i) : '') : ''}${t ? row('Owner(s)', own(t)) : ''}${q && (q.on || q.st === 'Pass') ? row('QC status', `<span class="ss ${qcCls(q.st)}">${esc(q.st)}</span>`) + row('Reviewer note', esc(q.note || '').replace(/\n/g, '<br>')) + row('Last change', (q.by ? esc(q.by) + ' · ' : '') + (q.at ? fdate(q.at) : '')) : ''}<div class="frow"><button class="p" id="vl_e">Edit</button><button class="g" id="vl_x">Close</button></div>`;
   $('#vl_x').onclick = () => d.close();
   $('#vl_e').onclick = () => (t ? edit(t.id) : rlForm(l.id));
   const vt = $('#vl_t');
@@ -2136,7 +2662,11 @@ function linksSec() {
     ({ t, l }) =>
       `<tr class="click${l.pin ? ' pinned' : ''}" onclick="viewLink('${t ? t.id : ''}','${l.id}')" data-q="${esc([lkName(l), l.url, t ? t.n : '', t ? (t.o || []).join(' ') : ''].join(' ').toLowerCase())}"><td><a class="l" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"><b>${esc(lkName(l))}</b></a></td><td class="tact"><button type="button" class="pinb${l.pin ? ' on' : ''}" data-ic="pin" aria-pressed="${l.pin ? 'true' : 'false'}" aria-label="${l.pin ? 'Unpin link' : 'Pin link'}" title="${l.pin ? 'Unpin link' : 'Pin link'}" onclick="event.stopPropagation();lkPin('${t ? t.id : ''}','${l.id}')">${PINI}</button> ${t ? `<button class="g" data-ic="edit" aria-label="Edit" title="Edit" onclick="event.stopPropagation();edit('${t.id}')">${IC_EDIT_SVG}</button>` : `<button class="g" data-ic="edit" aria-label="Edit" title="Edit" onclick="event.stopPropagation();rlForm('${l.id}')">${IC_EDIT_SVG}</button>`} ${t ? `<button class="g bad" data-ic="del" aria-label="Delete" title="Delete" onclick="event.stopPropagation();rlDelT('${t.id}','${l.id}')">${IC_DEL_SVG}</button>` : `<button class="g bad" data-ic="del" aria-label="Delete" title="Delete" onclick="event.stopPropagation();rlDel('${l.id}')">${IC_DEL_SVG}</button>`}</td></tr>`,
   ).join('');
-  return `<div class="sec"><span>Links <span class="sec-n">${L.length}</span></span><span class="row"><button class="p" onclick="rlForm('')">+ Add link</button></span></div><div class="card np">${L.length >= 8 ? '<div class="tfb"><input type="search" class="tq" placeholder="Search links…" aria-label="Search links"><span class="mut sm tcnt"></span></div>' : ''}<div class="wrap tt" data-tk="links"><table>${rows || '<tr class="tnone"><td colspan=2 class="mut">No links yet.</td></tr>'}<tr class="tnone tmiss" hidden><td colspan=2 class="mut">No links match your search.</td></tr></table></div></div>
+  return `<div class="sec"><span>Links <span class="sec-n">${L.length}</span></span><span class="row"><button class="p" onclick="rlForm('')">+ Add link</button></span></div>${
+    L.length
+      ? `<div class="card np">${L.length >= 8 ? '<div class="tfb"><input type="search" class="tq" placeholder="Search links…" aria-label="Search links"><span class="mut sm tcnt"></span></div>' : ''}<div class="wrap tt" data-tk="links"><table>${rows}<tr class="tnone tmiss" hidden><td colspan=2 class="mut">No links match your search.</td></tr></table></div></div>`
+      : '<div class="card em-state"><div class="em-t">No shared links yet</div><div class="mut sm">Links attached to action items or saved here appear automatically.</div></div>'
+  }
  `;
 }
 function rlForm(id) {
@@ -2146,7 +2676,7 @@ function rlForm(id) {
       : { id: 'rl' + Date.now() + Math.random().toString(36).slice(2, 5), label: '', url: '' },
     q = l.qc || {},
     d = $('#dlg');
-  d.innerHTML = `<h3>${e ? 'Edit' : 'Add'} link</h3><label for="rl_l">Link label</label><input id="rl_l" value="${esc(l.label)}"><label for="rl_u">Link address</label><input id="rl_u" placeholder="https://…" value="${esc(l.url)}"><div class="lkq" style="margin-top:var(--space-md)"><label class="qcb"><input type="checkbox" id="rl_qc" ${q.on ? 'checked' : ''}> QC</label><span id="rl_qx" ${q.on || q.st === 'Pass' ? '' : 'hidden'}><select class="ss ${qcCls(q.st || QCS[0])}" id="rl_qs" aria-label="QC status">${QCS.map((x) => `<option ${x === (q.st || QCS[0]) ? 'selected' : ''}>${x}</option>`).join('')}</select> <input class="qcn" id="rl_qn" placeholder="Reviewer note – what needs updating?" value="${esc(q.note || '')}"></span></div><div class="frow"><button class="p" id="rl_ok">Save</button><button class="g" id="rl_no" style="margin-left:auto">Cancel</button></div>`;
+  d.innerHTML = `<h3>${e ? 'Edit' : 'Add'} link</h3><label for="rl_l">Link label</label><input id="rl_l" value="${esc(l.label)}"><label for="rl_u">Link address</label><input id="rl_u" placeholder="https://…" value="${esc(l.url)}"><div class="lkq" style="margin-top:var(--space-md)"><label class="qcb"><input type="checkbox" id="rl_qc" ${q.on ? 'checked' : ''}> QC</label><span id="rl_qx" ${q.on || q.st === 'Pass' ? '' : 'hidden'}><select class="ss ${qcCls(q.st || QCS[0])}" id="rl_qs" aria-label="QC status">${QCS.map((x) => `<option ${x === (q.st || QCS[0]) ? 'selected' : ''}>${x}</option>`).join('')}</select> <input class="qcn" id="rl_qn" placeholder="Reviewer note – what needs updating?" value="${esc(q.note || '')}"></span></div><div class="frow"><button class="p" id="rl_ok">Save</button><button class="g" id="rl_no">Cancel</button></div>`;
   const qc = $('#rl_qc'),
     qx = $('#rl_qx'),
     qs = $('#rl_qs');
@@ -2189,16 +2719,11 @@ function rlDelT(tid, lid) {
       t.upd = TODAY;
       save('tasks', t);
       logIt(`removed a link from “${t.n}”`, t.id);
-      render();
     });
 }
 function rlDel(id) {
   const l = (S.links || []).find((x) => x.id === id);
-  if (l)
-    ask('Delete this link?', () => {
-      del('links', id);
-      render();
-    });
+  if (l) ask('Delete this link?', () => del('links', id));
 }
 function glossPage() {
   _glossGroups.clear();
@@ -2221,11 +2746,11 @@ function glossPage() {
   gs.forEach((g) => _glossGroups.set(g, byGrp.get(g)));
   const grp = (g) => {
     const l = byGrp.get(g);
-    return `<details class="gsec" data-g="${esc(g)}"><summary class="sec" style="font-size:14px">${esc(g)} <span class="mut sm">(${l.length})</span></summary><div></div></details>`;
+    return `<details class="gsec" data-g="${esc(g)}"${g === 'UKECareers' ? ' open' : ''}><summary class="sec">${esc(g)} <span class="gsec-n">${l.length}</span></summary><div class="gsec-b"></div></details>`;
   };
   return `<div class="hd"><h2>Resources</h2></div>
  ${linksSec()}
- <div class="sec"><span>Team Directory <span class="sec-n">${pp.length}</span></span><span class="row"><button class="p" onclick="gForm('','person')">+ Add team member</button></span></div><div class="card np"><div class="tfb gtb"><input type="search" class="tq" placeholder="Search team directory…" aria-label="Search team directory"><select class="tf" aria-label="Filter by role"><option value="">All roles</option>${gs.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select><span class="mut sm tcnt"></span></div><div style="padding:0 var(--space-lg) var(--space-md)">${gs.map(grp).join('')}<div class="empty gmiss" hidden>No team members match your filters.</div></div></div>`;
+ <div class="sec"><span>Team Directory <span class="sec-n">${pp.length}</span></span><span class="row"><button class="p" onclick="gForm('','person')">+ Add team member</button></span></div><div class="card np"><div class="tfb gtb"><input type="search" class="tq" placeholder="Search team directory…" aria-label="Search team directory"><select class="tf" aria-label="Filter by role"><option value="">All roles</option>${gs.map((g) => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}</select><span class="mut sm tcnt"></span></div><div class="glist">${gs.map(grp).join('')}<div class="empty gmiss" hidden>No team members match your filters.</div></div></div>`;
 }
 /* ---- central calendar (events, social media, meetings, tasks, team availability) ---- */
 const CAL_DEF = { ev: true, soc: true, mtg: true, task: true, avail: true };
@@ -2816,12 +3341,18 @@ function availPage() {
     ['Event / social post', "evForm('')"],
     ['Team availability', "availForm('')"],
   ]);
-  return `<div class="hd"><h2>Calendar</h2></div>
+  return `<div class="hd"><h2>Calendar</h2><div class="cal-ctl"><select data-av aria-label="Filter by person"><option value="">Everyone</option>${PPL.map((p) => `<option ${AV.who === p[0] ? 'selected' : ''}>${p[0]}</option>`).join('')}</select>${calAdd}</div></div>
  <div class="cal-bar">
-   <div class="cal-layers" role="group" aria-label="Calendar layers">${layers.map(([k, l]) => `<button type="button" class="cl-pill cl-${k}${CAL_L[k] ? ' on' : ''}" aria-pressed="${CAL_L[k]}" onclick="calToggle('${k}')"><i></i>${l}</button>`).join('')}</div>
-   <div class="cal-ctl"><select data-av aria-label="Filter by person"><option value="">Everyone</option>${PPL.map((p) => `<option ${AV.who === p[0] ? 'selected' : ''}>${p[0]}</option>`).join('')}</select>${calAdd}</div>
+   <div class="cal-layers" role="group" aria-label="Calendar layers">${layers.map(([k, l]) => `<button type="button" class="cl-pill cl-${k}${CAL_L[k] ? ' on' : ''}" aria-pressed="${CAL_L[k]}" onclick="calToggle('${k}')"><i></i><span>${l}</span></button>`).join('')}</div>
  </div>
- <div class="card"><div class="cal-nav"><span class="row"><button class="g" aria-label="Previous" onclick="calShift(-1)">${I('<path d="M15 18l-6-6 6-6"/>')}</button><button class="g sm" onclick="calToday()">Today</button><button class="g" aria-label="Next" onclick="calShift(1)">${I('<path d="M9 18l6-6-6-6"/>')}</button></span><b>${MN}</b><span class="seg" role="group" aria-label="Calendar view"><button type="button" class="${AV.view === 'month' ? 'on' : ''}" onclick="AV.view='month';render()">Month</button><button type="button" class="${AV.view === 'week' ? 'on' : ''}" onclick="AV.view='week';render()">Week</button><button type="button" class="${AV.view === 'agenda' ? 'on' : ''}" onclick="AV.view='agenda';render()">Agenda</button></span></div>${body}</div>`;
+ <div class="card"><div class="cal-nav"><span class="row"><button type="button" class="g" aria-label="Previous" onclick="calShift(-1)">${I('<path d="M15 18l-6-6 6-6"/>')}</button><button type="button" class="g sm" onclick="calToday()">Today</button><button type="button" class="g" aria-label="Next" onclick="calShift(1)">${I('<path d="M9 18l6-6-6-6"/>')}</button></span><b>${MN}</b>${segBar(
+   [
+     { text: 'Month', active: AV.view === 'month', onclick: "AV.view='month';render()" },
+     { text: 'Week', active: AV.view === 'week', onclick: "AV.view='week';render()" },
+     { text: 'Agenda', active: AV.view === 'agenda', onclick: "AV.view='agenda';render()" },
+   ],
+   'Calendar view',
+ )}</div>${body}</div>`;
 }
 /* ---- backup ---- */
 function exp(k) {
@@ -2924,7 +3455,7 @@ function edit(id, init, own) {
    'Deadline',
    `<div class="dlr"><select id="fdm" aria-label="Deadline type" onchange="dlMode(this.value)">${['Exact', ...APX, 'TBC'].map((x) => `<option value="${x}" ${x === dm ? 'selected' : ''}>${x === 'Exact' ? 'Exact date' : x === 'TBC' ? 'TBC' : x + ' of month'}</option>`).join('')}</select><input type="date" id="fdue" aria-label="Deadline date" value="${dm === 'Exact' ? t.due : ''}" ${dm === 'Exact' ? '' : 'hidden'}><input type="month" id="fmo" aria-label="Deadline month" value="${ax ? ax.ym : ''}" ${ax ? '' : 'hidden'}></div><div id="favw" class="tag warn w" hidden></div>${t.when && !apxOf(t.when) ? `<div class="mut sm">Previously: “${esc(t.when)}”</div>` : ''}`,
  )}${L('Progress notes / latest update', `<textarea id="fnote" rows=2>${esc(t.note)}</textarea>`)}
- <div class="frow"><button class="p" onclick="saveT('${t.id}',${t._new ? 1 : 0})">Save</button><button onclick="saveT('${t.id}',${t._new ? 1 : 0},1)">Mark completed</button>${t._new ? '' : `<button class="g bad" onclick="ask('Delete this task?',()=>del('tasks','${t.id}'))">Delete</button>`}<button class="g" onclick="$('#dlg').close()" style="margin-left:auto">Cancel</button></div>`;
+ <div class="frow"><button class="p" onclick="saveT('${t.id}',${t._new ? 1 : 0})">Save</button><button onclick="saveT('${t.id}',${t._new ? 1 : 0},1)">Mark completed</button>${t._new ? '' : `<button class="g bad" onclick="ask('Delete this task?',()=>del('tasks','${t.id}'))">Delete</button>`}<button class="g" onclick="$('#dlg').close()">Cancel</button></div>`;
   const checkAvailWarn = () => {
     const w = $('#favw');
     if (!w) return;
@@ -2954,17 +3485,6 @@ function edit(id, init, own) {
   LK = (t.links || []).map((l) => (l.qc ? { ...l, qc: { ...l.qc } } : { ...l }));
   T0 = JSON.parse(JSON.stringify(t));
   lkDraw();
-  $('#dlg')
-    .querySelectorAll('.fpills')
-    .forEach((p) => {
-      p.addEventListener('click', (e) => {
-        const b = e.target.closest('.fpill');
-        if (!b) return;
-        p.dataset.val = b.dataset.v;
-        p.querySelectorAll('.fpill').forEach((x) => x.classList.toggle('on', x === b));
-        p.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-    });
   $('#dlg').showModal();
 }
 let LK = [],
@@ -3021,22 +3541,7 @@ function lkAdd(quiet) {
 }
 function lkCopy(i) {
   const u = LK[i] && LK[i].url;
-  if (!u) return;
-  const ok = () => say('Link copied'),
-    fb = () => {
-      const t = document.createElement('textarea');
-      t.value = u;
-      document.body.appendChild(t);
-      t.select();
-      try {
-        document.execCommand('copy');
-        ok();
-      } catch (e) {
-        say('Could not copy');
-      }
-      t.remove();
-    };
-  navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(u).then(ok, fb) : fb();
+  if (u) copyText(u, 'Link copied');
 }
 function lkDel(i) {
   LK.splice(i, 1);
@@ -3135,7 +3640,7 @@ function qcNote(tid, ix) {
   const { t, l } = qcFind(tid, ix);
   if (!l) return render();
   const d = $('#dlg');
-  d.innerHTML = `<h3>Reviewed – needs update</h3><p class="mut sm">${esc(lkName(l))} · ${esc(t.n)}</p><label for="qcn">What needs updating? (optional)</label><textarea id="qcn" rows=3>${esc((l.qc && l.qc.note) || '')}</textarea><div class="frow"><button class="p" id="qc_ok">Save</button><button class="g" id="qc_no" style="margin-left:auto">Cancel</button></div>`;
+  d.innerHTML = `<h3>Reviewed – needs update</h3><p class="mut sm">${esc(lkName(l))} · ${esc(t.n)}</p><label for="qcn">What needs updating? (optional)</label><textarea id="qcn" rows=3>${esc((l.qc && l.qc.note) || '')}</textarea><div class="frow"><button class="p" id="qc_ok">Save</button><button class="g" id="qc_no">Cancel</button></div>`;
   let done = false;
   $('#qc_ok').onclick = () => {
     const v = $('#qcn').value.trim();
@@ -3162,7 +3667,7 @@ function qcTask(id, v) {
   if (v === 'Pass') return markDone(id);
   const d = $('#dlg');
   let submitted = false;
-  d.innerHTML = `<h3 style="margin-top:0">Request changes</h3><p class="mut sm">${esc(t.n)}</p><label for="qtn">What needs updating? (optional)</label><textarea id="qtn" rows=3 placeholder="Leave feedback for ${esc(t.o.join(', ') || 'the owner')}…"></textarea><div class="frow"><button class="p" id="qt_ok">Send back</button><button class="g" id="qt_no" style="margin-left:auto">Cancel</button></div>`;
+  d.innerHTML = `<h3>Request changes</h3><p class="mut sm">${esc(t.n)}</p><label for="qtn">What needs updating? (optional)</label><textarea id="qtn" rows=3 placeholder="Leave feedback for ${esc(t.o.join(', ') || 'the owner')}…"></textarea><div class="frow"><button class="p" id="qt_ok">Send back</button><button class="g" id="qt_no">Cancel</button></div>`;
   $('#qt_ok').onclick = () => {
     const note = $('#qtn').value.trim();
     submitted = true;
@@ -3211,19 +3716,29 @@ function qcPage() {
       { c: col, ic } = t.i ? ci(t.i) : { c: '', ic: '' };
     return `<tr class="click" onclick="${sa ? `viewLink('','${t.id.slice(1)}')` : `viewItem('${t.id}')`}" data-q="${esc([lkName(l), t.n, (t.o || []).join(' '), q.note || '', q.st, ini(t.i) ? ini(t.i).n : ''].join(' ').toLowerCase())}" data-qs="${q.st === QCS[1] ? 'u' : 'p'}"><td><a class="l" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()"><b>${esc(lkName(l))}</b></a><div class="tmeta"><span>${esc(t.n)}</span>${t.i ? `<span class="tini" style="--c:${col}">${ic}<span>${esc(ini(t.i).n)}</span></span>` : ''}</div></td><td>${towner(t)}</td><td><select class="ss ${qcCls(q.st)}" data-qc="${t.id}|${ix}" aria-label="QC status" onclick="event.stopPropagation()">${QCS.map((s) => `<option ${s === q.st ? 'selected' : ''}>${s}</option>`).join('')}</select></td><td>${esc(q.note || '').replace(/\n/g, '<br>') || '<span class="mut">—</span>'}</td><td class="sm mut" style="white-space:nowrap">${q.by ? esc(q.by) + ' · ' : ''}${fdate(q.at)}${q.st === QCS[0] && q.at && -days(q.at) > QC_DAYS ? ` <span class="tag bad" title="Past the ${QC_DAYS}-day QC turnaround">${-days(q.at)} days</span>` : ''}</td></tr>`;
   }).join('');
+  const qctHtml = qcTasks();
   return `<div class="hd"><h2>QC Panel</h2></div>
- <p class="mut" style="margin-bottom:var(--space-md)">Deadlines pause while an item waits here; anything older than ${QC_DAYS} days is flagged.</p>
- ${qcTasks()}<div class="sec"><span>Documents <span class="sec-n">${L.length}</span></span></div><div class="card np">${L.length >= 8 ? `<div class="tfb"><input type="search" class="tq" placeholder="Search documents, action items, owners…" aria-label="Search QC list"><select class="tf" data-k="qs" aria-label="Filter by QC status"><option value="">All open (${L.length})</option><option value="p">Pending QC (${c(QCS[0])})</option><option value="u">Reviewed – update (${c(QCS[1])})</option></select><span class="tcnt mut sm"></span></div>` : ''}
- <div class="wrap tt" data-tk="qcd"><table><tr><th>Document &amp; Action Item</th><th>Owner(s)</th><th>QC Status</th><th>Reviewer Note</th><th>Last Change</th></tr>${rows || '<tr class="tnone"><td colspan=5 class="mut">No documents are waiting for QC.</td></tr>'}<tr class="tnone tmiss" hidden><td colspan=5 class="mut">No documents match.</td></tr></table></div></div>`;
+ <p class="mut hd-sub">Deadlines pause while an item waits here; anything older than ${QC_DAYS} days is flagged.</p>
+ ${qctHtml}${
+   L.length
+     ? `<div class="sec"><span>Documents <span class="sec-n">${L.length}</span></span></div><div class="card np">${L.length >= 8 ? `<div class="tfb"><input type="search" class="tq" placeholder="Search documents, action items, owners…" aria-label="Search QC list"><select class="tf" data-k="qs" aria-label="Filter by QC status"><option value="">All open (${L.length})</option><option value="p">Pending QC (${c(QCS[0])})</option><option value="u">Reviewed – update (${c(QCS[1])})</option></select><span class="tcnt mut sm"></span></div>` : ''}
+ <div class="wrap tt" data-tk="qcd"><table><tr><th>Document &amp; Action Item</th><th>Owner(s)</th><th>QC Status</th><th>Reviewer Note</th><th>Last Change</th></tr>${rows}<tr class="tnone tmiss" hidden><td colspan=5 class="mut">No documents match.</td></tr></table></div></div>`
+     : !qctHtml
+       ? `<div class="card em-state">${I('<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>')}<div class="em-t">All clear — nothing waiting for QC</div><div class="mut sm">Set any task to Pending QC or tick the QC box on a task link to send it here for review.</div></div>`
+       : ''
+ }`;
 }
 /* unsaved-changes guard: block exit from any form with edits, scroll to Save and pulse it */
 (function () {
   const d = $('#dlg'),
-    SAVE = '#f_ok,.frow button.p[onclick^="saveT"]',
+    SAVE = '#f_ok,#rl_ok,.frow button.p[onclick^="saveT"]',
     sig = () =>
       [...d.querySelectorAll('input,select,textarea')]
         .map((e) => (e.type === 'checkbox' ? +e.checked : e.value))
-        .join('\u0001') + (d.querySelector('#flk') ? JSON.stringify(LK) : '');
+        .join('\u0001') +
+      '\u0002' +
+      [...d.querySelectorAll('.fpills')].map((p) => p.dataset.val || '').join('\u0001') +
+      (d.querySelector('#flk') ? JSON.stringify(LK) : '');
   let base = null,
     saving = false,
     snap = null,
@@ -3236,7 +3751,11 @@ function qcPage() {
       if (undo && undo.isConnected) undo.disabled = base === null || sig() === base;
     };
   function take() {
-    snap = { f: new Map(fields().map((e) => [e, val(e)])), lk: d.querySelector('#flk') ? JSON.stringify(LK) : null };
+    snap = {
+      f: new Map(fields().map((e) => [e, val(e)])),
+      fp: new Map([...d.querySelectorAll('.fpills')].map((p) => [p, p.dataset.val || ''])),
+      lk: d.querySelector('#flk') ? JSON.stringify(LK) : null,
+    };
   }
   function revert() {
     if (!snap) return;
@@ -3246,6 +3765,13 @@ function qcPage() {
       ['lkl', 'lku'].forEach((i) => {
         const e = $('#' + i);
         if (e) e.value = '';
+      });
+    }
+    if (snap.fp) {
+      snap.fp.forEach((v, p) => {
+        if (!p.isConnected) return;
+        p.dataset.val = v;
+        p.querySelectorAll('.fpill').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
       });
     }
     fields().forEach((e) => {
@@ -3284,7 +3810,7 @@ function qcPage() {
       };
       (undo && undo.isConnected ? undo : b).after(db);
     }
-    b.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    smoothScrollIntoView(b, { block: 'center' });
     b.classList.remove('pulse');
     void b.offsetWidth;
     b.classList.add('pulse');
@@ -3294,7 +3820,8 @@ function qcPage() {
     cl = d.close.bind(d);
   d.showModal = function () {
     if (window._icn) window._icn(d);
-    sm();
+    if (!d.open) sm();
+    slideInit(d, false);
     base = null;
     setTimeout(() => {
       base = sv() ? sig() : null;
@@ -3311,6 +3838,9 @@ function qcPage() {
       b.after(undo);
     }, 0);
   };
+  d.addEventListener('click', (e) => {
+    if (e.target === d) d.close();
+  });
   d.close = function (...a) {
     if (dirty()) {
       nudge();
@@ -3386,7 +3916,12 @@ function saveT(id, isNew, fin) {
       .map((l) => (l.qc === undefined ? (({ qc, ...x }) => x)(l) : l))
       .concat([...cur.values()].filter((l) => !(l.id in was)));
   }
-  if (o.st === 'Completed') o.doneAt = (prev && prev.st === 'Completed' && prev.doneAt) || TODAY;
+  if (o.st === 'Completed') {
+    o.doneAt = (prev && prev.st === 'Completed' && prev.doneAt) || TODAY;
+    (o.links || []).forEach(
+      (l) => l.qc && l.qc.on && (l.qc = { ...l.qc, st: 'Pass', on: false, by: ME || 'Someone', at: TODAY }),
+    );
+  }
   if (o.st === 'Pending QC') o.qcAt = (prev && prev.st === 'Pending QC' && prev.qcAt) || TODAY;
   qcLogDiff(prev, o.links, o.n, o.id);
   save('tasks', o);
@@ -3519,6 +4054,30 @@ function buildSearchIndex() {
     '',
     'Action',
     () => setTaskView(TASK_VIEW === 'board' ? 'table' : 'board'),
+  );
+  push(
+    'action',
+    INIT_VIEW === 'roadmap' ? 'Switch initiatives to List view' : 'Open 2026/27 Tenure Roadmap',
+    'View initiatives on the Jul 2026 – Aug 2027 timeline',
+    'roadmap gantt timeline schedule initiatives',
+    '',
+    'Action',
+    () => {
+      location.hash = 'inits';
+      setInitView(INIT_VIEW === 'roadmap' ? 'list' : 'roadmap');
+    },
+  );
+  push(
+    'action',
+    SP_VIEW === 'matrix' ? 'Switch sponsors to Cards view' : 'Open Sponsor × Initiative Matrix',
+    'Compare sponsor engagements across every initiative',
+    'sponsor matrix grid engagements pipeline',
+    '',
+    'Action',
+    () => {
+      location.hash = 'spons';
+      setSpView(SP_VIEW === 'matrix' ? 'cards' : 'matrix');
+    },
   );
   push(
     'action',
@@ -3820,6 +4379,16 @@ document.addEventListener('keydown', (e) => {
   ) {
     e.preventDefault();
     cmdOpen();
+  } else if (
+    e.key === 'c' &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.altKey &&
+    !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '') &&
+    !$('#dlg').open
+  ) {
+    e.preventDefault();
+    edit('', '', ME || '');
   }
 });
 
@@ -3832,7 +4401,13 @@ function setTaskView(v) {
   render();
 }
 function taskViewToggle() {
-  return `<span class="seg" role="group" aria-label="Task view"><button type="button" class="${TASK_VIEW === 'table' ? 'on' : ''}" onclick="setTaskView('table')">Table</button><button type="button" class="${TASK_VIEW === 'board' ? 'on' : ''}" onclick="setTaskView('board')">Board</button></span>`;
+  return segBar(
+    [
+      { text: 'Table', active: TASK_VIEW === 'table', onclick: "setTaskView('table')" },
+      { text: 'Board', active: TASK_VIEW === 'board', onclick: "setTaskView('board')" },
+    ],
+    'Task view',
+  );
 }
 function taskViewRender(list, full, own_, empty, doneList) {
   if (TASK_VIEW !== 'board') return ttable(list, full, own_, empty);
@@ -3866,11 +4441,12 @@ function kbBoard(list, full, doneList) {
       .map((t) => {
         const { c, ic } = ci(t.i),
           ov = over(t),
-          dd = dueOf(t),
-          dl = apxOf(t.when) ? esc(t.when.replace(/ \d{4}$/, '')) : dd ? sdate(dd) : esc(t.when || '');
+          dl = shortDue(t),
+          ws = wsub(t);
         return `<div class="kb-c${ov ? ' ov' : ''}${done(t) ? ' dn' : ''}" draggable="true" data-kb-id="${esc(t.id)}" onclick="viewItem('${esc(t.id)}')">
           <div class="kb-ct">${esc(t.n)}</div>
           ${full && t.i ? `<div class="kb-ci" style="--c:${c}">${ic}<span>${esc(ini(t.i).n)}</span></div>` : ''}
+          ${ws}
           <div class="kb-ft">
             <span class="kb-av">${t.o.length ? t.o.slice(0, 2).map(av).join('') : '<span class="mut sm">Unassigned</span>'}</span>
             <span class="kb-meta">${t.p === 'High' ? '<span class="tpri hi">High</span>' : ''}${dl ? `<span class="sm${ov ? ' redt' : ' mut'}">${dl}</span>` : ''}</span>
@@ -3925,15 +4501,10 @@ function kbDragInit() {
     const nv = col.dataset.kbSt,
       t = S.tasks.find((x) => x.id === id);
     if (!t || !nv || t.st === nv) return;
-    setSt(t, nv);
-    if (nv === 'Completed')
-      (t.links || []).forEach(
-        (l) => l.qc && l.qc.on && (l.qc = { ...l.qc, st: 'Pass', on: false, by: ME || 'Someone', at: TODAY }),
-      );
-    save('tasks', t);
-    logIt('moved “' + t.n + '” to ' + nv, t.id);
-    say(nv === 'Completed' ? 'Marked completed: ' + t.n : 'Moved to ' + nv);
-    render();
+    applyTaskStatus(t, nv, {
+      logMsg: 'moved “' + t.n + '” to ' + nv,
+      toastMsg: nv === 'Completed' ? 'Marked completed: ' + t.n : 'Moved to ' + nv,
+    });
   });
 }
 
@@ -4074,33 +4645,29 @@ function buildWeeklyText(fmt) {
 function weeklyDigest() {
   const d = $('#dlg');
   let fmt = 'wa';
-  d.innerHTML = `<div class="row" style="justify-content:space-between;margin-bottom:var(--space-sm)"><h3 style="margin:0">Weekly Update Digest</h3><span class="seg" role="group" aria-label="Digest format"><button type="button" class="on" data-df="wa">WhatsApp</button><button type="button" data-df="md">Markdown</button></span></div>
-    <p class="mut sm" style="margin:0 0 var(--space-sm)">Ready to paste into your committee chat. Edit below if needed before copying.</p>
+  d.innerHTML = `<div class="dlg-h"><h3>Weekly Update Digest</h3>${segBar(
+    [
+      { text: 'WhatsApp', active: true, attrs: 'data-df="wa"' },
+      { text: 'Markdown', active: false, attrs: 'data-df="md"' },
+    ],
+    'Digest format',
+  )}</div>
+    <p class="mut sm dlg-sub">Ready to paste into your committee chat. Edit below if needed before copying.</p>
     <textarea id="wd_txt" rows="14" class="wd-ta" aria-label="Weekly update text"></textarea>
-    <div class="frow"><button type="button" class="p" id="wd_cp">Copy to clipboard</button><button type="button" class="g" id="wd_x" style="margin-left:auto">Close</button></div>`;
+    <div class="frow"><button type="button" class="p" id="wd_cp">Copy to clipboard</button><button type="button" class="g" id="wd_x">Close</button></div>`;
   const ta = $('#wd_txt');
   ta.value = buildWeeklyText(fmt);
   d.querySelectorAll('[data-df]').forEach((b) => {
     b.onclick = () => {
       fmt = b.dataset.df;
-      d.querySelectorAll('[data-df]').forEach((x) => x.classList.toggle('on', x === b));
+      d.querySelectorAll('[data-df]').forEach((x) => {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-pressed', String(x === b));
+      });
       ta.value = buildWeeklyText(fmt);
     };
   });
-  $('#wd_cp').onclick = () => {
-    const txt = ta.value,
-      ok = () => say('Weekly update copied!'),
-      fb = () => {
-        ta.select();
-        try {
-          document.execCommand('copy');
-          ok();
-        } catch (e) {
-          say('Select the text and copy manually');
-        }
-      };
-    navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt).then(ok, fb) : fb();
-  };
+  $('#wd_cp').onclick = () => copyText(ta.value, 'Weekly update copied!', 'Select the text and copy manually');
   $('#wd_x').onclick = () => d.close();
-  if (!d.open) d.showModal();
+  d.showModal();
 }

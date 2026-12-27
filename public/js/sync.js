@@ -565,11 +565,81 @@
       chips.className = 'tfb-chips';
       const pop = document.createElement('div');
       pop.className = 'tfb-pop';
-      ctl.forEach((c) => pop.appendChild(c));
+      const syncUi = [];
+      ctl.forEach((c) => {
+        if (c.tagName === 'SELECT') {
+          c.hidden = true;
+          pop.appendChild(c);
+          const opts = [...c.options],
+            lblText = (c.getAttribute('aria-label') || opts[0]?.text || 'Filter').replace(/^Filter by /i, '');
+          const grp = document.createElement('div');
+          grp.className = 'tfb-g';
+          const lab = document.createElement('div');
+          lab.className = 'tfb-l';
+          lab.textContent = lblText.charAt(0).toUpperCase() + lblText.slice(1);
+          grp.appendChild(lab);
+          if (opts.length <= 5) {
+            // Short option lists become 1-tap standardized pills (no native OS dropdown).
+            const bar = document.createElement('div');
+            bar.className = 'pill-bar tfb-pills';
+            const btns = opts.map((o) => {
+              const bt = document.createElement('button');
+              bt.type = 'button';
+              bt.className = 'pill';
+              const sp = document.createElement('span');
+              sp.textContent = o.value ? o.text : 'All';
+              bt.appendChild(sp);
+              bt.onclick = () => {
+                c.value = o.value;
+                fire(c);
+              };
+              bar.appendChild(bt);
+              return [o.value, bt];
+            });
+            grp.appendChild(bar);
+            syncUi.push(() => btns.forEach(([v, bt]) => bt.classList.toggle('on', c.value === v)));
+          } else {
+            // Longer option lists use a custom warm-styled dropdown (never native OS chrome).
+            const det = document.createElement('details');
+            det.className = 'cselect';
+            const sum = document.createElement('summary');
+            const sumTxt = document.createElement('span');
+            sum.appendChild(sumTxt);
+            sum.insertAdjacentHTML('beforeend', SV(IC.chev));
+            det.appendChild(sum);
+            const menu = document.createElement('div');
+            menu.className = 'cs-pop';
+            const btns = opts.map((o) => {
+              const bt = document.createElement('button');
+              bt.type = 'button';
+              bt.className = 'ib cs-opt';
+              bt.textContent = o.text;
+              bt.onclick = () => {
+                c.value = o.value;
+                det.open = false;
+                fire(c);
+              };
+              menu.appendChild(bt);
+              return [o.value, o.text, bt];
+            });
+            det.appendChild(menu);
+            grp.appendChild(det);
+            syncUi.push(() => {
+              const cur = opts[c.selectedIndex];
+              sumTxt.textContent = cur ? cur.text : opts[0]?.text || '';
+              sum.classList.toggle('has-val', !!c.value);
+              btns.forEach(([v, , bt]) => bt.classList.toggle('on', c.value === v));
+            });
+          }
+          pop.appendChild(grp);
+        } else {
+          pop.appendChild(c);
+        }
+      });
       const ft = document.createElement('div');
       ft.className = 'tfb-ft';
       ft.innerHTML =
-        '<span class="tfb-c mut sm"></span><button type="button" class="g tfb-clr">Clear all</button><button type="button" class="p tfb-ok">Done</button>';
+        '<span class="tfb-c mut sm"></span><button type="button" class="pill-link tfb-clr">Clear all</button><button type="button" class="p tfb-ok">Done</button>';
       pop.appendChild(ft);
       const tq = b.querySelector('.tq');
       if (tq) tq.after(btn, chips, pop);
@@ -582,6 +652,7 @@
           else c.querySelector('input').checked = false;
         };
       const upd = () => {
+        syncUi.forEach((fn) => fn());
         const act = ctl.filter(on),
           n = btn.querySelector('.tfb-n');
         n.textContent = act.length;
