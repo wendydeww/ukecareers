@@ -699,8 +699,8 @@ const IC_EDIT_SVG = I('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z"/><path d="
   IC_DEL_SVG = I('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>'),
   IC_ADD_SVG = I('<path d="M12 5v14M5 12h14"/>'),
   IC_CHEV_SVG = I('<path d="M6 9l6 6 6-6"/>');
-// Shared sliding-indicator controller for `.seg`, `.fpills`, `.cmd-cats`, and `nav`
-const SLIDE_SEL = '.seg, .fpills, .cmd-cats, .tfb-pills, nav';
+// Shared physical sliding-switch controller for constant-size slot groups (`.seg` and `nav`)
+const SLIDE_SEL = '.seg, nav';
 const _slidePos = new Map();
 function slideKey(el) {
   return el.getAttribute('aria-label') || el.id || (el.tagName === 'NAV' ? 'nav' : el.className);
@@ -727,33 +727,38 @@ function slideSync(el, animate = true) {
   const key = slideKey(el),
     prev = _slidePos.get(key),
     fresh = !thumb.dataset.x;
+  // Constant physical cover size: never morph width/height during a slide.
+  thumb.style.width = w + 'px';
+  thumb.style.height = h + 'px';
   if (fresh) {
-    if (animate && prev && (prev.x !== x || prev.y !== y || prev.w !== w || prev.h !== h)) {
+    if (animate && prev && (prev.x !== x || prev.y !== y)) {
       thumb.style.transition = 'none';
       thumb.style.transform = `translate3d(${prev.x}px, ${prev.y}px, 0)`;
-      thumb.style.width = prev.w + 'px';
-      thumb.style.height = prev.h + 'px';
       thumb.style.opacity = '1';
-      void thumb.offsetWidth;
-      thumb.style.transition = '';
-    } else {
-      thumb.style.transition = 'none';
-      thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-      thumb.style.width = w + 'px';
-      thumb.style.height = h + 'px';
-      thumb.style.opacity = '1';
-      void thumb.offsetWidth;
-      thumb.style.transition = '';
       thumb.dataset.x = '1';
       el.classList.add('slide-ready');
       _slidePos.set(key, { x, y, w, h });
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (!thumb.isConnected) return;
+          thumb.style.transition = '';
+          thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        }),
+      );
       return;
     }
+    thumb.style.transition = 'none';
+    thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    thumb.style.opacity = '1';
+    void thumb.offsetWidth;
+    thumb.style.transition = '';
+    thumb.dataset.x = '1';
+    el.classList.add('slide-ready');
+    _slidePos.set(key, { x, y, w, h });
+    return;
   }
   if (!animate) thumb.style.transition = 'none';
   thumb.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-  thumb.style.width = w + 'px';
-  thumb.style.height = h + 'px';
   thumb.style.opacity = '1';
   if (!animate) {
     void thumb.offsetWidth;
